@@ -1,0 +1,68 @@
+# 01 — Milestone 1 交付规格（Stage 0 + Stage 1 + 项目一 `GoPulse`）
+
+> **阶段目标**：帮助 3 年前端（TS/Python）学员彻底完成向 Go 的思维切换，夯实内存模型、类型系统、错误处理、并发编程（GMP/Channel/sync/Context）、测试与 `pprof` 性能调优内功，并通过纯标准库高并发项目 `GoPulse` 完成实战验收。
+
+---
+
+## 任务拆解清单（共 5 个小任务，逐个按三阶段闭环交付）
+
+### `M1-T1`：Stage 0 — 环境搭建与 TS/Python → Go 心智速通
+- **产出文件**：
+  - `docs/00-onboarding/01-dev-environment-setup.md`
+  - `docs/00-onboarding/02-ts-python-to-go-bridge.md`
+- **必覆盖核心点**：
+  - Windows 下 Go 1.23+、VS Code (`gopls` + Delve)、`golangci-lint`、Docker Desktop（32GB 宿主机推荐内存配置）完整验收步骤。
+  - TS / Python / Go 三语对照表（类型、包导出、零值、多返回值、defer、循环、接口、异步心智预览）与“前两周必踩 10 坑”。
+  - 包含一个可实际运行的“TS 异步聚合脚本 → 地道 Go 改写”对比实操。
+- **验收门禁**：完全不懂 Go 的前端工程师按文档从零配好环境并跑通第一个 Go 测试；无前置知识断层。
+
+### `M1-T2`：Stage 1A — 类型系统、内存本质、隐式接口与错误处理 + Mini-Lab 1
+- **产出文件**：
+  - `docs/01-go-internals/01-memory-values-pointers.md`
+  - `docs/01-go-internals/02-slice-map-string-internals.md`
+  - `docs/01-go-internals/03-composition-interfaces-generics.md`
+  - `docs/01-go-internals/04-error-handling-philosophy.md`
+  - `docs/01-go-internals/labs/lab01-slice-map-interface/`（含可运行故障复现代码 + 修复测试）
+- **必覆盖核心点**：
+  - 值语义 vs 指针、值接收者 vs 指针接收者决策规则。
+  - Slice 三元组内存图、扩容翻倍与共享底层数组污染、`map` 非并发安全与随机遍历、UTF-8 与 `rune`。
+  - 隐式 Interface、“消费方定义接口”解耦思想、著名的 `nil` 接口陷阱（`type != nil, data == nil`）、泛型克制使用准则。
+  - Error-as-Value、`%w` 错误链、`errors.Is/As`、`panic/recover` 红线。
+- **验收门禁**：`lab01` 所有测试可通过 `go test -v ./...`；学员能清晰画出 Slice 共享内存图与解释 `nil` 接口为何不等于 `nil`。
+
+### `M1-T3`：Stage 1B — 并发编程核心（GMP、Channel、sync、Context）+ Mini-Labs 2 & 3
+- **产出文件**：
+  - `docs/01-go-internals/05-goroutine-and-gmp-scheduler.md`
+  - `docs/01-go-internals/06-channel-and-concurrency-patterns.md`
+  - `docs/01-go-internals/07-sync-primitives-and-memory-model.md`
+  - `docs/01-go-internals/08-context-propagation-and-lifecycle.md`
+  - `docs/01-go-internals/labs/lab02-worker-pool/`（手写带背压与错误收集的 Worker Pool）
+  - `docs/01-go-internals/labs/lab03-concurrent-lru/`（故意含竞态的并发 LRU Cache + `-race` 抓虫修复）
+- **必覆盖核心点**：
+  - GMP 调度图解（深度对比 JS Event Loop 单线程事件循环）。
+  - 无缓冲/有缓冲 Channel 行为、关闭原则、`select`、Worker Pool / Pipeline / Fan-in / Fan-out 模式。
+  - 数据竞态原理、`Mutex/RWMutex/WaitGroup/Once/Pool/atomic`、`errgroup`。
+  - `context.Context` 树形取消与防止 Goroutine 泄漏铁律。
+- **验收门禁**：`lab02` 与 `lab03` 修复版 100% 通过 `go test -race ./...`，且提供故障复现开关让学员亲眼见到 `-race` 报警输出。
+
+### `M1-T4`：Stage 1C — 测试、逃逸分析、GC 与 `pprof` 故障排查实验
+- **产出文件**：
+  - `docs/01-go-internals/09-testing-benchmark-fuzzing.md`
+  - `docs/01-go-internals/10-gc-escape-analysis-and-pprof.md`
+  - `docs/01-go-internals/labs/lab04-pprof-troubleshooting/`（故意埋入 CPU 热点 + 频繁堆分配 + Goroutine 泄漏的本地服务 + 修复对照版）
+  - 初始化 `docs/99-labs-and-reviews/00-glossary-and-ai-guardrails.md`（写入 Stage 0–1 解锁的 Go/并发核心术语表 + 可直接复制给 AI 的 Go 并发与内存红线清单）
+- **必覆盖核心点**：
+  - 表格驱动测试、`t.Parallel()`、`httptest`、Benchmark 内存分配指标（`B/op`, `allocs/op`）、Fuzzing。
+  - 逃逸分析实操（`go build -gcflags="-m"`）、GC 三色标记直观图解、用 `go tool pprof` 定位热点与泄漏。
+- **验收门禁**：文档包含一步步可复制的 `pprof` 采样与解读命令（兼容 Windows PowerShell），学员按步骤能亲眼看到优化前后的 `allocs/op` 与 Goroutine 数量对比；完成 Stage 1 架构术语与 AI 红线清单沉淀。
+
+### `M1-T5`：项目一 `projects/01-gopulse`（高并发 HTTP 压测与巡检引擎）
+- **产出文件**：
+  - 完整可运行 Go 项目 `projects/01-gopulse/`（符合 `docs/design/02-projects-architecture.md` 模块划分）
+  - `projects/01-gopulse/README.md`（使用手册、压测与巡检模式示例、性能调优实验步骤）
+  - `projects/01-gopulse/docs/architecture.md`（并发流水线设计与关键代码导读）
+  - `projects/01-gopulse/docs/adr/001-transport-and-pool-tuning.md`
+- **功能与工程验收标准**：
+  - 支持压测模式（`-c` 并发数、`-n` 总请求数 / `-d` 持续时长、`--rate` QPS 限速、`--timeout` 单请求超时、`--json` 报告输出、`--pprof` 开启 `:6060` 调试）。
+  - 支持巡检模式（持续探测目标 URL、自定义周期与连续失败阈值告警）。
+  - 内置针对本地测试服务的自测套件，`go vet ./...` 与 `go test -race ./...` 100% 通过，Ctrl+C 优雅停止并打印阶段报告。
