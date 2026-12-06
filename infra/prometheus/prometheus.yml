@@ -1,0 +1,65 @@
+# ==============================================================================
+# Prometheus 指标抓取配置（对应 docs/design/03-infra-and-docker-design.md）
+#
+# 抓取原则：
+#   - 同一 Docker 网络内的容器：直接用 Compose 服务名（如 otel-collector:8889、redpanda:9644）
+#   - 运行在 Windows 宿主机上的 Go 服务：统一用 host.docker.internal:<port>
+#     （在容器视角下，localhost 指向 Prometheus 容器自己，而不是你的 Windows 电脑！）
+# ==============================================================================
+
+global:
+  scrape_interval: 5s        # 本地学习/压测调短至 5s，在 Grafana 中能更快看到曲线变化
+  evaluation_interval: 5s
+
+scrape_configs:
+  # 1. Prometheus 自身运行状态监控
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # 2. OpenTelemetry Collector 导出的统一 OTLP 业务指标
+  - job_name: "otel-collector"
+    static_configs:
+      - targets: ["otel-collector:8889"]
+
+  # 3. Redpanda 自身运行与吞吐指标（开启 mq 或 all Profile 时在线）
+  - job_name: "redpanda"
+    metrics_path: "/public_metrics"
+    static_configs:
+      - targets: ["redpanda:9644"]
+
+  # 4. Stage 2 教学示例服务（端口 8080）
+  - job_name: "stage2-demo"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["host.docker.internal:8080"]
+        labels:
+          service: "stage2-demo"
+          stage: "stage2"
+
+  # 5. 项目二 V1：FlashFlow 模块化单体（端口 8081）
+  - job_name: "flashflow-v1"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["host.docker.internal:8081"]
+        labels:
+          service: "flashflow-v1"
+          project: "flashflow"
+
+  # 6. 项目二 V2：FlashFlow Order API 分布式服务（端口 8082）
+  - job_name: "flashflow-v2-order-api"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["host.docker.internal:8082"]
+        labels:
+          service: "flashflow-v2-order-api"
+          project: "flashflow"
+
+  # 7. 项目三：AetherGate AI 网关与 RAG/Agent 后端（端口 8083）
+  - job_name: "aethergate-server"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["host.docker.internal:8083"]
+        labels:
+          service: "aethergate-server"
+          project: "aethergate"

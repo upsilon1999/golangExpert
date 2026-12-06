@@ -1,0 +1,26 @@
+# ==============================================================================
+# Grafana 自动数据源配置（Provisioning）
+# 启动 Grafana 后无需手工点页面添加数据源，打开 http://localhost:3000 即可直接使用
+# ==============================================================================
+
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: gx-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true
+    jsonData:
+      httpMethod: POST
+      timeInterval: 5s
+
+  - name: Jaeger
+    uid: gx-jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686
+    isDefault: false
+    editable: true

@@ -1,0 +1,282 @@
+# ==============================================================================
+# golangExpert 本地开发基础设施编排文件（Windows Docker Desktop / 32GB 宿主机优化）
+# 单一真相源：docs/design/03-infra-and-docker-design.md
+#
+# 分层 Profiles 启停命令（在 infra/ 目录下使用 Windows PowerShell 执行）：
+#   1. 仅核心数据底座（PG + Redis）：      docker compose --profile core up -d
+#   2. 核心 + 消息队列（Redpanda + UI）：  docker compose --profile core --profile mq up -d
+#   3. 核心 + 可观测性四件套：             docker compose --profile core --profile observability up -d
+#   4. 全量一键启动：                      docker compose --profile all up -d
+#   5. 停止但保留数据卷：                  docker compose --profile all down
+#   6. 彻底清空数据卷重置实验环境：        docker compose --profile all down -v
+# ==============================================================================
+
+name: golangexpert
+
+services:
+  # ----------------------------------------------------------------------------
+  # Profile: core — 关系型/向量统一数据库 PostgreSQL 16 (pgvector)
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: gx-postgres
+    profiles: ["core", "all"]
+    restart: unless-stopped
+    mem_limit: 1536m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      TZ: Asia/Shanghai
+    # 启动参数说明：
+    # - shared_preload_libraries=pg_stat_statements：数据库启动前加载慢查询统计动态库，
+    #   否则即使执行 CREATE EXTENSION pg_stat_statements，查询视图时也会报错。
+    # - log_min_duration_statement=500：自动将耗时 >= 500ms 的 SQL 打印到容器日志，方便排障。
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_preload_libraries=pg_stat_statements"
+      - "-c"
+      - "pg_stat_statements.max=10000"
+      - "-c"
+      - "pg_stat_statements.track=all"
+      - "-c"
+      - "max_connections=200"
+      - "-c"
+      - "log_min_duration_statement=500"
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # 注意：/docker-entrypoint-initdb.d 仅在数据卷为空的“首次初始化”时执行一次。
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
+    networks:
+      - gx-net
+
+  # ----------------------------------------------------------------------------
+  # Profile: core — 内存缓存 / Lua 原子扣减 / 分布式锁 / 轻量任务队列 Redis 7
+  # ----------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: gx-redis
+    profiles: ["core", "all"]
+    restart: unless-stopped
+    mem_limit: 512m
+    # 关键参数说明：
+    # - --appendonly yes：开启 AOF 持久化，容器重启后秒杀库存与任务队列不会直接蒸发。
+    # - --maxmemory 384mb：在 512m 容器内存上限内预留 128m 给连接缓冲与 AOF 重写，防 OOM Kill。
+    # - --maxmemory-policy volatile-lru：仅淘汰带过期时间(TTL)的缓存键，
+    #   保护未设 TTL 的库存、分布式锁与异步任务队列不被意外驱逐。
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--maxmemory"
+      - "384mb"
+      - "--maxmemory-policy"
+      - "volatile-lru"
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - gx-net
+
+  # ----------------------------------------------------------------------------
+  # Profile: mq — 100% Kafka 协议兼容的单节点消息队列 Redpanda
+  # ----------------------------------------------------------------------------
+  redpanda:
+    image: redpandadata/redpanda:v24.2.20
+    container_name: gx-redpanda
+    profiles: ["mq", "all"]
+    restart: unless-stopped
+    mem_limit: 1024m
+    # 双监听地址（Kafka/Redpanda 最容易踩坑的配置）：
+    # - internal (redpanda:9092)：供同在 gx-net Docker 网络内的容器（如 Redpanda Console）访问
+    # - external (localhost:19092)：供运行在 Windows 宿主机上的 Go 程序（twmb/franz-go）访问
+    command:
+      - redpanda
+      - start
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://redpanda:9092,external://localhost:${REDPANDA_KAFKA_PORT:-19092}
+      - --pandaproxy-addr
+      - internal://0.0.0.0:8082,external://0.0.0.0:18082
+      - --advertise-pandaproxy-addr
+      - internal://redpanda:8082,external://localhost:18082
+      - --schema-registry-addr
+      - internal://0.0.0.0:8081,external://0.0.0.0:18081
+      - --rpc-addr
+      - redpanda:33145
+      - --advertise-rpc-addr
+      - redpanda:33145
+      - --mode
+      - dev-container
+      - --smp
+      - "1"
+      - --memory
+      - 512M
+      - --default-log-level=info
+    ports:
+      - "${REDPANDA_KAFKA_PORT:-19092}:19092"
+      - "${REDPANDA_ADMIN_PORT:-19644}:9644"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+    networks:
+      - gx-net
+
+  # ----------------------------------------------------------------------------
+  # Profile: mq — 零基础 MQ 可视化管理面板 Redpanda Console
+  # ----------------------------------------------------------------------------
+  redpanda-console:
+    image: redpandadata/console:v2.7.1
+    container_name: gx-redpanda-console
+    profiles: ["mq", "all"]
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+      REDPANDA_ADMINAPI_ENABLED: "true"
+      REDPANDA_ADMINAPI_URLS: http://redpanda:9644
+    ports:
+      - "${REDPANDA_CONSOLE_PORT:-8085}:8080"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    networks:
+      - gx-net
+
+  # ----------------------------------------------------------------------------
+  # Profile: observability — 分布式链路追踪引擎与 UI Jaeger
+  # 注意：Jaeger 1.x 为极简镜像（不含 curl/wget），不在容器内硬塞 shell healthcheck，
+  #       由宿主验证脚本直接探测 http://localhost:16686/。
+  # ----------------------------------------------------------------------------
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: gx-jaeger
+    profiles: ["observability", "all"]
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      # 仅向宿主机暴露 16686 查询 UI；OTLP 4317/4318 宿主机端口由 otel-collector 统一接管，
+      # 避免端口冲突，再由 otel-collector 通过内部网络转发给 jaeger:4317。
+      - "${JAEGER_UI_PORT:-16686}:16686"
+    networks:
+      - gx-net
+
+  # ----------------------------------------------------------------------------
+  # Profile: observability — 统一遥测数据网关 OpenTelemetry Collector
+  # 注意：官方 contrib 镜像基于 scratch（零 shell/工具），健康探针 13133 供外部监测。
+  # ----------------------------------------------------------------------------
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    container_name: gx-otel-collector
+    profiles: ["observability", "all"]
+    restart: unless-stopped
+    mem_limit: 512m
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./otel/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "${OTEL_GRPC_PORT:-4317}:4317"
+      - "${OTEL_HTTP_PORT:-4318}:4318"
+    depends_on:
+      - jaeger
+    networks:
+      - gx-net
+
+  # ----------------------------------------------------------------------------
+  # Profile: observability — 时序指标采集与 PromQL 引擎 Prometheus
+  # ----------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: gx-prometheus
+    profiles: ["observability", "all"]
+    restart: unless-stopped
+    mem_limit: 512m
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+      - "--web.enable-lifecycle"
+    # 保证容器内可通过 host.docker.internal 抓取宿主机运行的 Go 服务 /metrics
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/healthy || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - gx-net
+
+  # ----------------------------------------------------------------------------
+  # Profile: observability — 可视化监控面板 Grafana（自动预置数据源与总览看板）
+  # ----------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: gx-grafana
+    profiles: ["observability", "all"]
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/json/golang-expert-overview.json
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      - gx-net
+
+volumes:
+  postgres_data:
+  redis_data:
+  redpanda_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  gx-net:
+    driver: bridge

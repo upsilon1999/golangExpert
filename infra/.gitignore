@@ -1,0 +1,4 @@
+# 严禁将包含本地自定义密码或真实密钥的 .env 文件提交到 Git 仓库
+# 请只维护 .env.example 模板文件
+.env
+.env.local

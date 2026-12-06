@@ -1,0 +1,19 @@
+# ==============================================================================
+# Grafana 自动仪表盘加载配置（Provisioning）
+# 自动扫描并挂载 json/ 目录下的所有预置仪表盘 JSON 文件
+# ==============================================================================
+
+apiVersion: 1
+
+providers:
+  - name: "golangExpert Dashboards"
+    orgId: 1
+    folder: "golangExpert"
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/json
+      foldersFromFilesStructure: false
