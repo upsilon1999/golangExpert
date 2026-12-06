@@ -17,7 +17,7 @@
 
 ## Milestone 1：Stage 0 & Stage 1 自学文档 + 项目一 `GoPulse`（详见 `specs/01-stage-0-1-spec.md`）
 
-- [ ] `M1-T1` Stage 0：环境配置、Go 工具链与《TS/Python 工程师 Go 速通映射指南》
+- [x] `M1-T1` Stage 0：环境配置、Go 工具链与《TS/Python 工程师 Go 速通映射指南》
 - [ ] `M1-T2` Stage 1A：类型系统、内存模型（值/指针/Slice/Map）、隐式 Interface 与错误处理哲学 + Mini-Labs
 - [ ] `M1-T3` Stage 1B：并发编程核心（GMP 对比 Event Loop、Channel 并发模式、`sync`、Context 全链路控制）+ Mini-Labs
 - [ ] `M1-T4` Stage 1C：运行时与性能调优（逃逸分析、GC、`testing`/Benchmark/`-race`、`pprof`/`trace` 故障排查实验）+ 初始化《架构术语与 AI 红线速查手册》
