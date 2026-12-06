@@ -19,7 +19,7 @@
 
 - [x] `M1-T1` Stage 0：环境配置、Go 工具链与《TS/Python 工程师 Go 速通映射指南》
 - [x] `M1-T2a` Stage 1A（上）：Go 零基础完整语法基石（包/变量/常量 `iota`/基础类型与转换/控制流、函数/闭包/`defer`/数组与结构体）+ 内存模型（值/指针/对齐/方法接收者）+ `lab00`
-- [ ] `M1-T2b` Stage 1A（下）：Slice 底层与共享污染、Map/String/UTF-8 机制、结构体组合/隐式接口/`nil` 接口陷阱、泛型与错误处理哲学 + `lab01`
+- [x] `M1-T2b` Stage 1A（下）：Slice 底层与共享污染、Map/String/UTF-8 机制、结构体组合/隐式接口/`nil` 接口陷阱、泛型与错误处理哲学 + `lab01`
 - [ ] `M1-T3` Stage 1B：并发编程核心（GMP 对比 Event Loop、Channel 并发模式、`sync`、Context 全链路控制）+ Mini-Labs
 - [ ] `M1-T4` Stage 1C：运行时与性能调优（逃逸分析、GC、`testing`/Benchmark/`-race`、`pprof`/`trace` 故障排查实验）+ 初始化《架构术语与 AI 红线速查手册》
 - [ ] `M1-T5` 项目一 `01-gopulse`：完整代码、架构说明、ADR、性能对比实验与单元测试
