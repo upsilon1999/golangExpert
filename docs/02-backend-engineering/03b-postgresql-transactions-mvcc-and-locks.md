@@ -5,7 +5,7 @@
 > **前置阅读**：
 > - [03a — PostgreSQL 零基础工程化：`pgxpool`、`golang-migrate` 与 `pgx/v5 + sqlc`](./03a-postgresql-basics-and-pgx-sqlc.md)
 > - [07 — 共享内存竞态与 `sync` 并发原语](../01-go-internals/07-sync-primitives-and-memory-model.md)  
-> **下一篇**：Stage 2B（下）— PostgreSQL 百万级大表索引与慢查询调优专项（`03c-postgresql-indexing-and-slow-query-tuning.md`）  
+> **下一篇**：[03c — PostgreSQL 百万级大表索引内核、执行计划解剖与慢查询调优专项](./03c-postgresql-indexing-and-slow-query-tuning.md)  
 > **配套实验**：[Mini-Lab 2 — PostgreSQL + `pgx/v5 + sqlc` 并发超卖、MVCC 与死锁实战](./labs/lab02-pg-lock-and-sqlc/README.md)
 
 ---

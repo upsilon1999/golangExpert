@@ -2,7 +2,7 @@
 
 > **定位**：本手册是贯穿 `golangExpert` 全课程的**架构师随身速查卡**与 **AI 编程护栏库**，随每个阶段收官增量沉淀：
 > - ✅ **Stage 0–1（已收录）**：Go 语言内核、内存模型、并发调度、生命周期、测试、GC 与 `pprof` 调优
-> - ⏳ **Stage 2（将于 `M2-T3b` 追加）**：`net/http`/Gin、Clean Architecture、PostgreSQL MVCC/行锁/大表索引、Redis 缓存与安全鉴权
+> - ✅ **Stage 2（已收录）**：`net/http`/Gin、Clean Architecture、PostgreSQL MVCC/行锁/百万级大表索引、Redis 缓存与安全鉴权
 > - ⏳ **Stage 3（将于 `M2-T6` 追加）**：Redpanda/Kafka 消息队列、分布式一致性/Outbox、gRPC、高可用容错与 OpenTelemetry 可观测性
 > - ⏳ **Stage 4（将于 `M3-T2b` 追加）**：GORM vs `sqlc`、LLM Gateway 流控背压、RAG/`pgvector`、Agent 状态机与容量估算
 > - ⏳ **全阶段定稿（将于 `M3-T5a` 汇总校验）**
@@ -127,3 +127,95 @@
 | **10** | `import _ "net/http/pprof"` 配合公网 `http.ListenAndServe(":8080", nil)` | 公网暴露 `/debug/pprof`，严重信息泄露与 DoS 隐患 | “删除匿名导入，为 `pprof` 单独创建 `ServeMux` 并仅绑定 `127.0.0.1:6060`。” |
 | **11** | 测试代码里写死 `time.Sleep(100 * time.Millisecond)` 等并发结果 | CI 环境下成为间歇性挂掉的 Flaky Test | “改用 Channel、`sync.WaitGroup` 或带超时的短轮询同步。” |
 | **12** | Benchmark 函数缺少 `b.ResetTimer()` 或丢弃被测函数返回值 | 基准数据被初始化污染或被编译器死代码消除失真 | “补齐 `b.ReportAllocs()`、`b.ResetTimer()` 与包级 `sink` 变量。” |
+
+---
+
+## 第四部分：Stage 2 核心术语与边界口诀速查表（后端工程化 / PG / Redis / 安全）
+
+### 4.1 HTTP 服务端、Gin 生产架构与 Clean Architecture
+
+| 术语（中英） | 一句话人话解释 | TS / Python 直觉对照 | 架构师边界口诀 & 关联文档 |
+| :--- | :--- | :--- | :--- |
+| **一连接一 Goroutine + `netpoller`** | Go 为每条 TCP 连接派一个 2KB 轻量协程，网络阻塞时由底层 `epoll`/`IOCP` 自动切换 | 同步代码的直觉 + 异步非阻塞的高并发，摆脱 Node Event Loop 阻塞焦虑 | 永远给 `*http.Server` 配齐四大超时；绝不裸跑 `http.ListenAndServe` [01](../02-backend-engineering/01-net-http-internals-and-graceful-shutdown.md) |
+| **优雅停机（Graceful Shutdown）** | 收到 `SIGINT`/`SIGTERM` 后停止接新连接，并给在途请求留出有界超时完成收尾 | 类似 PM2 / Uvicorn 平滑重启，Go 需显式编排 | 用 `signal.NotifyContext` + `srv.Shutdown(shutdownCtx)`，按依赖反序关闭资源 [01](../02-backend-engineering/01-net-http-internals-and-graceful-shutdown.md) |
+| **`gin.New()` 与 `sync.Pool` 复用 `*gin.Context`** | Gin 通过对象池复用请求上下文，并实现 `http.Handler` 无缝接入标准库超时与停机 | 对应 Express/FastAPI 路由层，但不替代 Clean Arch | **禁用 `gin.Default()` 与 `r.Run()`**；`c.Abort` 后必紧跟 `return`；严禁把 `*gin.Context` 传进异步子协程 [02](../02-backend-engineering/02-gin-production-architecture.md) |
+| **务实版 Clean Architecture & 手动 DI** | 按 Handler → Service → Repository 分层，在 `main.go`（Composition Root）用构造函数显式注入小接口 | 告别 NestJS 反射 IoC 容器魔法，编译期消灭依赖漏配 | 领域层严禁 `import` Gin / SQL 驱动；接口由**消费方**定义 [02](../02-backend-engineering/02-gin-production-architecture.md) |
+
+### 4.2 PostgreSQL 工程化、事务并发与百万级大表调优
+
+| 术语（中英） | 一句话人话解释 | TS / Python 直觉对照 | 架构师边界口诀 & 关联文档 |
+| :--- | :--- | :--- | :--- |
+| **Process-per-Connection & `pgxpool`** | PG 每条连接对应一个独立 OS 后端进程（约 5~10MB），连接池是保护 DB 的“银行叫号机” | 替代 Prisma 隐式池；Go 中全局单例 `*pgxpool.Pool` | `MaxConns` 不是越大越好（通常 10~30）；必配 `statement_timeout` 与 `idle_in_transaction_session_timeout` [03a](../02-backend-engineering/03a-postgresql-basics-and-pgx-sqlc.md) |
+| **`golang-migrate` & `sqlc`** | 版本化纯 SQL `up/down` 迁移 + 编译期解析原生 SQL 生成零反射强类型 Go 代码 | 对比 Prisma/SQLAlchemy 运行时 ORM 魔法，更可控透明 | 金钱一律 `BIGINT` 存分（Go `int64`）；查无结果判 `errors.Is(err, pgx.ErrNoRows)` [03a](../02-backend-engineering/03a-postgresql-basics-and-pgx-sqlc.md) |
+| **WAL 预写日志（Write-Ahead Logging）** | `COMMIT` 时先顺序追加落盘日志再异步刷随机数据页，兼顾毫秒级性能与断电不丢数据 | 掌柜先记顺序流水本，打烊再慢慢誊写分类总账 | 保障 ACID 中 **D（持久性）** 的底层基石 [03b](../02-backend-engineering/03b-postgresql-transactions-mvcc-and-locks.md) |
+| **MVCC（多版本并发控制）与 `VACUUM`** | 更新不覆盖旧行而是追加新版本（`xmin`/`xmax`/`ctid`），让读不阻塞写、写不阻塞读；`Autovacuum` 回收死元组 | 类似 Git Commit 不可变版本链与快照检出 | **默认事务不是全局互斥锁！** 僵尸长事务（`idle in transaction`）会阻塞 `Autovacuum` 导致表膨胀 [03b](../02-backend-engineering/03b-postgresql-transactions-mvcc-and-locks.md) |
+| **悲观行锁 / 乐观锁 / 固定锁序防死锁** | `SELECT ... FOR UPDATE` 写前排队锁行；`WHERE version = $old` 无锁 CAS；双向转账按 `id` 从小到大加锁消灭环路等待 | 行锁类比 `sync.Mutex`；乐观锁类比 `atomic.CAS` | 高冲突秒杀/扣款优先原子条件更新或悲观锁；多行加锁必按固定全局顺序防 `SQLSTATE 40P01` 死锁 [03b](../02-backend-engineering/03b-postgresql-transactions-mvcc-and-locks.md) |
+| **B-Tree 联合索引 & 最左前缀原则** | 8KB 页多路平衡树（3 层管千万行）；联合索引遵循**等值列在前、范围/排序列在后** | 通讯录先按姓再按名排序，跳过最左列无法二分定位 | 严禁在索引列上套函数/运算；线上给大表加索引铁律必须写 **`CREATE INDEX CONCURRENTLY`** [03c](../02-backend-engineering/03c-postgresql-indexing-and-slow-query-tuning.md) |
+| **回表（Heap Fetch）与 `INCLUDE` 覆盖索引** | 索引叶子页缺字段时跳回主表捞数据的随机 I/O；`INCLUDE` 把展示列附在叶子页实现 `Index Only Scan` | 目录里直接抄好了价格和摘要，不用翻回正文页 | 配合 `VACUUM` 刷新 **Visibility Map** 才能做到真正的 `Heap Fetches: 0`；警惕 `SELECT *` 破坏覆盖扫描 [03c](../02-backend-engineering/03c-postgresql-indexing-and-slow-query-tuning.md) |
+| **`EXPLAIN (ANALYZE, BUFFERS)`** | 查看真实执行计划、扫描方式、耗时与读取 8KB 页数（`shared hit/read`）的唯一权威手段 | 后端 SQL 世界的 DevTools Performance 面板 | `ANALYZE` 会**真实执行 SQL**，测写语句必包 `BEGIN ... ROLLBACK`；优先盯 `Buffers` 页数而非单次抖动耗时 [03c](../02-backend-engineering/03c-postgresql-indexing-and-slow-query-tuning.md) |
+| **游标分页（Keyset Pagination）** | 用 `(created_at, id) < ($2, $3)` 在 B-Tree 精准二分定位起点，取代越翻越慢的 `OFFSET` | 替代 `arr.slice(offset)` 思维，支持零漂移海量翻页 | 必须加唯一主键 `id` 打破时间戳平局，并用 Base64URL 封装不透明游标；大结果集导出必按游标分批防 OOM [03c](../02-backend-engineering/03c-postgresql-indexing-and-slow-query-tuning.md) |
+| **`pg_stat_statements`** | PG 内核级慢 SQL 统计扩展，自动归一化 SQL 模板并记录 `calls`、`mean_exec_time`、`total_exec_time` | 线上数据库“黑匣子”慢查询排行榜 | 排障优先按 **`total_exec_time`** 抓“高频中等慢 SQL”，别只盯着一天跑 1 次的报表 [03c](../02-backend-engineering/03c-postgresql-indexing-and-slow-query-tuning.md) |
+
+### 4.3 Redis 高并发缓存与后端安全鉴权
+
+| 术语（中英） | 一句话人话解释 | TS / Python 直觉对照 | 架构师边界口诀 & 关联文档 |
+| :--- | :--- | :--- | :--- |
+| **Redis 单线程执行 + I/O 多路复用** | 纯内存 + 单线程原子顺序执行命令 + `epoll` 多路复用（6.0+ 仅网络读写多线程） | 与 Node.js Event Loop 一脉相承，极怕慢命令阻塞主线程 | **线上严禁 `KEYS *`**（改 `SCAN`）与制造 BigKey；批量删大 Key 用异步 `UNLINK` [04a](../02-backend-engineering/04a-redis-internals-and-caching-patterns.md) |
+| **Cache-Aside（旁路缓存）** | 读先查缓存未命中回源 DB；写操作**先更新 DB，再删除（DEL）缓存** | 防止“先删缓存”或“直接覆写缓存”在并发交错下残留永久脏数据 | 所有缓存必配带抖动的 TTL 兜底；用 `Pipeline` 把 N 次 RTT 压缩为 1 次（非事务原子） [04a](../02-backend-engineering/04a-redis-internals-and-caching-patterns.md) |
+| **缓存穿透 / 击穿 / 雪崩** | **穿透**：查不存在的 Key；**击穿**：1 个热点 Key 过期引发并发惊群；**雪崩**：大批 Key 同时过期或宕机 | 三个不同维度打垮 DB 的连锁故障 | **穿透**用空值占位短 TTL/布隆；**击穿**用 `singleflight`（加 `WithoutCancel`+值拷贝）；**雪崩**用 TTL 随机抖动 [04a](../02-backend-engineering/04a-redis-internals-and-caching-patterns.md) |
+| **慢哈希（`bcrypt` / `argon2id`）+ Salt** | 自带随机盐且故意消耗数十毫秒 CPU 的不可逆密码摘要算法 | 彻底告别裸 `MD5`/`SHA-256` 被 GPU 彩虹表秒破 | 密码结构体字段必加 `json:"-"`；`bcrypt` 显式校验长度 `<= 72` 字节 [04b](../02-backend-engineering/04b-jwt-rbac-and-web-security.md) |
+| **JWT 双 Token + 轮转与黑名单吊销** | 短命 Access（15m）+ Redis 剩余寿命黑名单 + 长命 Refresh（7d）一次性轮转防盗用重放 | 补齐纯无状态 JWT“无法登出/踢人”的致命短板 | Payload 是明文绝不存隐私；验签强制 **`alg` 白名单**防 `none` 攻击 + **`hmac.Equal`** 防时序攻击 [04b](../02-backend-engineering/04b-jwt-rbac-and-web-security.md) |
+| **RBAC 与水平越权（IDOR）** | 认证 AuthN（`401` 你是谁）与授权 AuthZ/RBAC（`403` 你能干嘛）分层；IDOR 是普通用户改 ID 偷看他人数据 | 前端隐藏按钮毫无安全性，后端必须逐接口校验归属权 | 个人资源 SQL `WHERE` 必锁死 `AND user_id = $claims_sub`，绝不信任客户端传来的 `user_id` [04b](../02-backend-engineering/04b-jwt-rbac-and-web-security.md) |
+
+---
+
+## 第五部分：可直接复制给 AI 的 Go 工程红线约束清单（Stage 2 追加版）
+
+> 编写任何 HTTP/Gin、PostgreSQL、Redis 或认证鉴权相关 Go 代码时，请把本块追加到 Stage 0–1 红线下方一同喂给 AI：
+
+```markdown
+### Go 后端工程、PostgreSQL、Redis 与安全红线（Stage 2 强制约束）
+
+5. **HTTP / Gin 与分层架构**
+   - 严禁使用 `http.ListenAndServe`、`gin.Default()` 或 `r.Run()`；必须通过 `gin.New()` + 显式配置四大超时（`ReadHeaderTimeout`/`ReadTimeout`/`WriteTimeout`/`IdleTimeout`）的 `*http.Server` + `signal.NotifyContext` 优雅停机启动。
+   - Gin 中间件拦截请求调用 `c.Abort*` 后下一行必须立刻 `return`；严禁把 `*gin.Context` 传入异步 Goroutine（必须提前拷贝所需只读值并使用独立上下文）。
+   - 遵循务实版 Clean Architecture：领域层与 Service 层严禁依赖 Gin / 数据库具体驱动，通过消费方小接口与 `main.go` 手动构造函数 DI 组装。
+
+6. **PostgreSQL 事务、锁与百万级大表性能**
+   - 全局复用 `*pgxpool.Pool`，合理限制 `MaxConns`（通常 10~30），必须配置 `statement_timeout` 与 `idle_in_transaction_session_timeout` 防僵尸长事务阻塞 `Autovacuum`。
+   - 严禁假设 `BEGIN ... COMMIT` 能防并发超卖：扣款/扣库存必须使用原子条件更新、`SELECT ... FOR UPDATE` 悲观行锁或 `version` 乐观锁；多行加锁必须严格按固定全局顺序（如 `id ASC`）防止死锁（`40P01`）。
+   - 严禁给百万级列表接口写深分页 `LIMIT ... OFFSET ...` 或盲目附带全表精确 `SELECT COUNT(*)`：一律优先采用游标分页 `(created_at, id) < ($2, $3)`（Base64URL 不透明游标）。
+   - 严禁在热查询中使用 `SELECT *` 破坏 `INCLUDE` 覆盖索引；严禁在索引列上套函数或算术运算；线上给已有大表建索引迁移脚本必须使用 `CREATE INDEX CONCURRENTLY`。
+   - 批量导出/处理大结果集严禁一次性 `CollectRows` 加载全表进内存，必须采用游标分批短查询流式处理保持 `O(batchSize)` 恒定内存。
+
+7. **Redis 缓存高并发护栏**
+   - 必须为 `*redis.Client` 显式配置连接池与 `Dial/Read/WriteTimeout`，清晰区分 `errors.Is(err, redis.Nil)`（正常 Miss）与网络故障。
+   - Cache-Aside 写路径遵循“先更新数据库，再删除缓存”；所有缓存 Key 必须设置 `baseTTL + randomJitter` 防缓存雪崩。
+   - 面向公网的核心读接口必须落地防穿透（参数校验 + 短 TTL 空值占位）与防击穿（`singleflight.Group`）；`singleflight` 回调内必须使用 `context.WithoutCancel(ctx)` + 独立短超时，并返回结构体值拷贝防止共享指针 Data Race。
+   - 线上严禁使用 `KEYS *`（必须改用 `SCAN`）与制造 BigKey；缓存与重要状态（锁/Token）避免混用 `allkeys-lru` 淘汰策略。
+
+8. **认证、鉴权与 Web 安全底线**
+   - 密码必须用 `bcrypt` 或 `argon2id` 慢哈希入库，结构体密码字段必须标记 `json:"-"`；登录错误不区分“用户不存在”与“密码错误”。
+   - JWT 密钥必须从环境变量注入且启动校验长度 >= 32 字节；验签必须强制锁定算法白名单（防 `alg:none` / 算法混淆）、使用常量时间签名比对、强校验 `typ`（`access` vs `refresh`）与过期时间，并结合 Redis 黑名单/Refresh 轮转支持即时吊销与重放检测。
+   - 严格区分 `401 Unauthorized`（未认证）与 `403 Forbidden`（无权限）；所有个人数据读写必须使用来自已验签 Context 的 `userID` 做 SQL 归属权过滤，杜绝水平越权（IDOR）。
+   - 100% 使用参数化 SQL（`$1` / `sqlc`）；动态 `ORDER BY` 列名必须走代码级 `switch` 白名单；严禁在 `AllowCredentials: true` 时配置 `CORS AllowOrigins: "*"`。
+```
+
+---
+
+## 第六部分：AI 生成 Go 代码 5 分钟闪电审查清单（Stage 2 新增必查 #13 ~ #24）
+
+| # | 代码里看到这个信号（立刻警觉！） | 潜在致命风险 | 你给 AI 的一句精准返工指令 |
+| :--- | :--- | :--- | :--- |
+| **13** | `r := gin.Default(); r.Run(":8080")` | 无 HTTP 超时易遭 Slowloris 攻击、无优雅停机发布腰斩请求 | “改用 `gin.New()` + 带四大超时的 `*http.Server` + `signal.NotifyContext` 优雅停机。” |
+| **14** | `go func() { log(c.ClientIP()) }()`（在 Gin Handler 里把 `c` 传进协程） | `*gin.Context` 经 `sync.Pool` 复用，异步读写触发严重串数据与 Data Race | “在开协程前先提取所需的字符串/值副本，并使用独立带超时的 `context.WithoutCancel`。” |
+| **15** | `BEGIN` → `SELECT balance` → Go 里 `if balance >= amt` → `UPDATE` | **典型 MVCC 并发超卖 / 更新丢失**，高并发资金必穿仓 | “改用 `SELECT ... FOR UPDATE` 悲观行锁、原子条件更新 `WHERE balance >= $1` 或乐观锁 `version` CAS。” |
+| **16** | `LIMIT $1 OFFSET $2` + 顺手一条 `SELECT COUNT(*)` | 百万级大表深分页 `O(offset)` 拖死数据库 CPU 与 I/O | “改为 Keyset 游标分页 `(created_at, id) < ($2, $3)` 并用 Base64URL 封装 `next_cursor`，移除精确全表 `COUNT(*)`。” |
+| **17** | `WHERE DATE(created_at) = $1` 或大表迁移里裸写 `CREATE INDEX` | 索引列套函数导致全表扫描；裸建索引在高峰期锁死整张表写入 | “日期条件改写为闭开区间 `>= $1 AND < $2`；已有大表建索引迁移必须加 `CONCURRENTLY`。” |
+| **18** | `SELECT * FROM orders`（无 `LIMIT` 直接 `CollectRows`） | 破坏 `INCLUDE` 覆盖索引疯狂回表，且大表全拉直接触发 Go OOMKill | “只 `SELECT` 必要列配合覆盖索引；批量处理改用游标分批流式读取。” |
+| **19** | `rdb.Keys(ctx, "prefix:*")` 或 `rdb.Set(ctx, k, v, 0)` | `KEYS *` 阻塞 Redis 单线程引发全站超时；无 TTL 撑爆 Redis 内存 | “禁止 `KEYS *`，改用 `SCAN` + `UNLINK`；所有缓存必须设置带随机抖动的 TTL。” |
+| **20** | `sfGroup.Do(key, func() { return db.Get(ctx, id) })` 直接透传请求 `ctx` 并返原指针 | 首个请求取消连坐全员报错；多协程共享 `*Struct` 触发 Data Race | “回调内改用 `context.WithoutCancel(ctx)` + 独立超时，返回结构体值拷贝。” |
+| **21** | `rdb.Del(ctx, k)` 写在 `db.Update(...)` 之前，或未区分 `redis.Nil` | 并发读回填旧值导致永久脏缓存；缓存 Miss 被当成 500 报错 | “改为先更新 DB 再删缓存；用 `errors.Is(err, redis.Nil)` 显式区分缓存未命中与网络异常。” |
+| **22** | `sha256.Sum256([]byte(password))` 或用户 Struct 密码字段无 `json:"-"` | 脱库后被 GPU 彩虹表秒破；接口序列化直接泄漏密码哈希 | “改用 `golang.org/x/crypto/bcrypt` 慢哈希，并给 `PasswordHash` 加上 `json:\"-\"` 标签。” |
+| **23** | `jwt.Parse(...)` 未限定签名算法白名单，或硬编码 `"secret"` 弱密钥 | 存在致命 `alg:none` / 算法混淆绕过与离线爆破风险 | “密钥从环境变量读取且校验 `>= 32` 字节；验签强制加 `WithValidMethods([]string{\"HS256\"})` 并校验 `typ` 与吊销黑名单。” |
+| **24** | `GET /orders/:id` 只按 `id` 查库，或用 `fmt.Sprintf` 拼 `ORDER BY %s` | **水平越权（IDOR）**偷看他人订单；动态排序引发 **SQL 注入** | “SQL `WHERE` 必须从 JWT Context 绑定 `AND user_id = $2`；动态排序改为 `switch` 固定白名单映射。” |
