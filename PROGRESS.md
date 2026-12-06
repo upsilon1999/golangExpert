@@ -20,20 +20,23 @@
 - [x] `M1-T1` Stage 0：环境配置、Go 工具链与《TS/Python 工程师 Go 速通映射指南》
 - [x] `M1-T2a` Stage 1A（上）：Go 零基础完整语法基石（包/变量/常量 `iota`/基础类型与转换/控制流、函数/闭包/`defer`/数组与结构体）+ 内存模型（值/指针/对齐/方法接收者）+ `lab00`
 - [x] `M1-T2b` Stage 1A（下）：Slice 底层与共享污染、Map/String/UTF-8 机制、结构体组合/隐式接口/`nil` 接口陷阱、泛型与错误处理哲学 + `lab01`
-- [ ] `M1-T3` Stage 1B：并发编程核心（GMP 对比 Event Loop、Channel 并发模式、`sync`、Context 全链路控制）+ Mini-Labs
-- [ ] `M1-T4` Stage 1C：运行时与性能调优（逃逸分析、GC、`testing`/Benchmark/`-race`、`pprof`/`trace` 故障排查实验）+ 初始化《架构术语与 AI 红线速查手册》
+- [ ] `M1-T3a` Stage 1B（上）：并发起步与通信模型（进程/线程/协程扫盲、GMP 对比 Event Loop、Channel 基础与 `select`、四大并发模式）+ `lab02-worker-pool`
+- [ ] `M1-T3b` Stage 1B（下）：共享内存竞态与生命周期（多核 Data Race、`-race`、`sync` 全家桶、`errgroup`、`context.Context` 树形取消与防泄漏）+ `lab03-concurrent-lru`
+- [ ] `M1-T4` Stage 1C：测试与运行时调优（`testing`/Benchmark/Fuzz、逃逸分析与三色 GC、`pprof`/`trace` 故障排查实验 `lab04`）+ 初始化《架构术语与 AI 红线速查手册》
 - [ ] `M1-T5` 项目一 `01-gopulse`：完整代码、架构说明、ADR、性能对比实验与单元测试
 
 ---
 
 ## Milestone 2：Docker 底座 + Stage 2 & Stage 3 自学文档 + 项目二 `FlashFlow`（详见 `specs/02-stage-2-3-spec.md`）
 
-- [ ] `M2-T1` `infra/` 本机 Docker Compose 分层编排（PostgreSQL+pgvector、Redis、Redpanda+Console、Prometheus/Grafana/Jaeger）及一键验证指南
-- [ ] `M2-T2` Stage 2A：从 `net/http` 标准库源码到 Gin 中间件、优雅停机、Clean Architecture 分层与依赖注入
-- [ ] `M2-T3` Stage 2B：PostgreSQL 深度实战（索引/事务/锁/连接池 + 百万级大表深分页与慢 SQL 优化）+ `pgx/v5 + sqlc` 实战 + Redis 缓存与鉴权 + 更新术语红线手册
+- [ ] `M2-T1` `infra/` 本机 Docker Compose 分层编排（PostgreSQL+pgvector、Redis、Redpanda+Console、Prometheus/Grafana/Jaeger）及零基础启停验证指南
+- [ ] `M2-T2` Stage 2A：从 `net/http` 标准库源码到 Gin 中间件、优雅停机、Clean Architecture 分层与依赖注入 + `lab01`
+- [ ] `M2-T3a` Stage 2B（上）：PostgreSQL 零基础工程化（连接池/迁移/`pgx/v5 + sqlc`）与事务/MVCC/行锁/死锁实战 + `lab02-pg-lock-and-sqlc`
+- [ ] `M2-T3b` Stage 2B（下）：PostgreSQL 百万级大表索引与慢查询调优专项 + Redis 缓存与安全鉴权 + `lab03-pg-million-rows-and-redis` + 更新术语红线手册
 - [ ] `M2-T4` 项目二 `02-flashflow`（V1 模块化单体）：完整实现 + 用 `GoPulse`/压测打爆系统的瓶颈复现报告
-- [ ] `M2-T5` Stage 3A：消息队列零基础精讲（Redpanda/Kafka 原理、分区、消费者组、幂等、Outbox）+ gRPC 服务拆分
-- [ ] `M2-T6` Stage 3B：高可用稳定性工程（限流、熔断、`singleflight`、退避重试）+ OpenTelemetry 可观测性实战与《接口变慢 10 分钟排障 SOP》+ 更新术语红线手册
+- [ ] `M2-T5a` Stage 3A（上）：消息队列零基础精讲（Redpanda/Kafka 模型、Partition/Offset/Consumer Group、可靠性/幂等/DLQ、`twmb/franz-go`）+ `lab01-redpanda-zero-to-one`
+- [ ] `M2-T5b` Stage 3A（下）：分布式一致性与锁（Redis+Lua 原子扣减、分布式锁、Transactional Outbox）+ gRPC/Protobuf 服务拆分 + `lab02-outbox-and-grpc`
+- [ ] `M2-T6` Stage 3B：高可用稳定性工程（限流/熔断/`singleflight`/退避重试）+ OpenTelemetry 可观测性与《接口变慢 10 分钟排障 SOP》+ 更新术语红线手册
 - [ ] `M2-T7` 项目二 `02-flashflow`（V2 分布式演进版）：Redis+Lua、Redpanda 削峰、Outbox、gRPC 库存服务、完整观测面板与压测对比
 
 ---
@@ -41,7 +44,9 @@
 ## Milestone 3：Stage 4 自学文档 + 项目三 `AetherGate` + 架构师总评题库（详见 `specs/03-stage-4-spec.md`）
 
 - [ ] `M3-T1` Stage 4A：GORM 生产级架构实践与深度对比 ADR（`GORM` vs `pgx+sqlc`）+ 轻量任务队列 vs Kafka 选型对比
-- [ ] `M3-T2` Stage 4B：AI 时代后端核心架构（LLM Gateway、SSE 流式与背压、Token 限流计费、pgvector 混合 RAG、Agent 状态机）
+- [ ] `M3-T2a` Stage 4B（上）：LLM Gateway 流式背压与 Token 限流计费 + 企业级 RAG 与 `pgvector` 混合检索架构
+- [ ] `M3-T2b` Stage 4B（下）：Agent 持久化异步状态机编排 + 架构师容量估算/ADR/AI 代码治理方法论 + 更新术语红线手册
 - [ ] `M3-T3` 项目三 `03-aethergate`（阶段 A）：内置 Mock LLM Server + LLM 统一网关（多路由/Fallback/SSE/TPM 限流/计费）
 - [ ] `M3-T4` 项目三 `03-aethergate`（阶段 B）：企业级 RAG 知识库引擎（异步切片队列 + `pgvector` RRF 混合召回）与 Agent 异步工作流引擎
-- [ ] `M3-T5` `docs/99-labs-and-reviews/`：全阶段架构术语与 AI 红线手册定稿、7 大专项排障实验（含百万级大表慢接口）、AI 代码审计题库与架构师综合自测
+- [ ] `M3-T5a` `docs/99-labs-and-reviews/`（上）：全阶段架构术语与 AI 红线手册定稿 + 7 大专项排障实验室（含百万级大表慢接口）
+- [ ] `M3-T5b` `docs/99-labs-and-reviews/`（下）：12 道高仿真 AI 生成 Go 代码审计题精解 + 架构师系统设计综合自测题库

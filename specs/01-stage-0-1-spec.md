@@ -4,7 +4,7 @@
 
 ---
 
-## 任务拆解清单（共 6 个小任务，逐个按三阶段闭环交付）
+## 任务拆解清单（共 7 个小任务，逐个按三阶段闭环交付）
 
 ### `M1-T1`：Stage 0 — 环境搭建与 TS/Python → Go 心智速通
 - **产出文件**：
@@ -45,30 +45,40 @@
   - Error-as-Value、Sentinel Error、自定义 Error、`%w` 错误链、`errors.Is`/`errors.As`/`errors.Join`、`panic`/`recover` 红线。
 - **验收门禁**：`lab01` 所有测试通过 `go vet ./...` 与 `go test -v ./...`（及 `-race` 验证）；学员能清晰画出 Slice 共享内存图、解释 `nil` 接口为何不等于 `nil`，并独立完成消费方小接口重构与错误链处理。
 
-### `M1-T3`：Stage 1B — 并发编程核心（GMP、Channel、sync、Context）+ Mini-Labs 2 & 3
+### `M1-T3a`：Stage 1B（上）— 并发起步、GMP 调度与 Channel 并发模式 + Mini-Lab 2
 - **产出文件**：
   - `docs/01-go-internals/05-goroutine-and-gmp-scheduler.md`
-  - `docs/01-go-internals/06-channel-and-concurrency-patterns.md`
+  - `docs/01-go-internals/06a-channel-basics-and-select.md`
+  - `docs/01-go-internals/06b-concurrency-patterns-and-worker-pool.md`
+  - `docs/01-go-internals/labs/lab02-worker-pool/`（含无缓冲/有缓冲阻塞与关闭基础演示 + 手写带背压与错误收集的 Worker Pool）
+- **必覆盖核心点**：
+  - 零基础铺垫进程/线程/协程本质，再通过图解深入 GMP 调度模型（深度对比 JS 单线程 Event Loop）。
+  - 零基础 Channel 全语法（无缓冲 vs 有缓冲阻塞规则、死锁复现、关闭原则“谁写谁关”、单向通道、`select` 多路复用与超时控制）。
+  - 四大工程并发模式：Worker Pool、Pipeline、Fan-in/Fan-out、Or-Done 与背压思维。
+- **验收门禁**：`lab02` 全部通过 `go vet ./...` 与 `go test -v -race ./...`；无并发基础的学员能讲清“无缓冲 Channel 为何会死锁”以及“Worker Pool 如何限制并发度与实现背压”。
+
+### `M1-T3b`：Stage 1B（下）— 共享内存竞态、`sync` 原语与 Context 生命周期 + Mini-Lab 3
+- **产出文件**：
   - `docs/01-go-internals/07-sync-primitives-and-memory-model.md`
   - `docs/01-go-internals/08-context-propagation-and-lifecycle.md`
-  - `docs/01-go-internals/labs/lab02-worker-pool/`（手写带背压与错误收集的 Worker Pool）
-  - `docs/01-go-internals/labs/lab03-concurrent-lru/`（故意含竞态的并发 LRU Cache + `-race` 抓虫修复）
+  - `docs/01-go-internals/labs/lab03-concurrent-lru/`（故意含竞态的并发 LRU Cache + `-race` 抓虫修复 + Context 取消无泄漏验证）
 - **必覆盖核心点**：
-  - GMP 调度图解（深度对比 JS Event Loop 单线程事件循环）。
-  - 无缓冲/有缓冲 Channel 行为、关闭原则、`select`、Worker Pool / Pipeline / Fan-in / Fan-out 模式。
-  - 数据竞态原理、`Mutex/RWMutex/WaitGroup/Once/Pool/atomic`、`errgroup`。
-  - `context.Context` 树形取消与防止 Goroutine 泄漏铁律。
-- **验收门禁**：`lab02` 与 `lab03` 修复版 100% 通过 `go test -race ./...`，且提供故障复现开关让学员亲眼见到 `-race` 报警输出。
+  - 零基础图解多核 CPU 缓存与数据竞态（Data Race）本质、Happens-Before 直观理解、`-race` 检测原理。
+  - `sync.Mutex`/`RWMutex`/`WaitGroup`/`Once`/`Pool`、`sync/atomic` 与 `errgroup` 的正确用法与选型边界。
+  - `context.Context` 树形取消、`WithCancel`/`WithTimeout`/`WithDeadline`/`WithValue` 反模式与防止 Goroutine 泄漏铁律。
+- **验收门禁**：`lab03` 修复版 100% 通过 `go test -race ./...`，且提供故障复现开关让学员亲眼见到 `-race` 报警输出，并验证取消后无残余 Goroutine 泄漏。
 
 ### `M1-T4`：Stage 1C — 测试、逃逸分析、GC 与 `pprof` 故障排查实验
 - **产出文件**：
   - `docs/01-go-internals/09-testing-benchmark-fuzzing.md`
-  - `docs/01-go-internals/10-gc-escape-analysis-and-pprof.md`
+  - `docs/01-go-internals/10a-escape-analysis-and-gc.md`
+  - `docs/01-go-internals/10b-pprof-and-trace-troubleshooting.md`
   - `docs/01-go-internals/labs/lab04-pprof-troubleshooting/`（故意埋入 CPU 热点 + 频繁堆分配 + Goroutine 泄漏的本地服务 + 修复对照版）
   - 初始化 `docs/99-labs-and-reviews/00-glossary-and-ai-guardrails.md`（写入 Stage 0–1 解锁的 Go/并发核心术语表 + 可直接复制给 AI 的 Go 并发与内存红线清单）
 - **必覆盖核心点**：
   - 表格驱动测试、`t.Parallel()`、`httptest`、Benchmark 内存分配指标（`B/op`, `allocs/op`）、Fuzzing。
-  - 逃逸分析实操（`go build -gcflags="-m"`）、GC 三色标记直观图解、用 `go tool pprof` 定位热点与泄漏。
+  - 栈/堆内存与逃逸分析实操（`go build -gcflags="-m"`）、GC 三色标记直观图解（`10a`）。
+  - 一步步可复制的 `go tool pprof`（CPU/Heap/Goroutine）与 `go tool trace` 采样定位与优化闭环（`10b`）。
 - **验收门禁**：文档包含一步步可复制的 `pprof` 采样与解读命令（兼容 Windows PowerShell），学员按步骤能亲眼看到优化前后的 `allocs/op` 与 Goroutine 数量对比；完成 Stage 1 架构术语与 AI 红线清单沉淀。
 
 ### `M1-T5`：项目一 `projects/01-gopulse`（高并发 HTTP 压测与巡检引擎）
