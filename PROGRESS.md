@@ -34,8 +34,8 @@
 - [x] `M2-T3a` Stage 2B（上）：PostgreSQL 零基础工程化（连接池/迁移/`pgx/v5 + sqlc`）与事务/MVCC/行锁/死锁实战 + `lab02-pg-lock-and-sqlc`
 - [x] `M2-T3b` Stage 2B（下）：PostgreSQL 百万级大表索引与慢查询调优专项 + Redis 缓存架构与安全鉴权（拆分为 `04a`/`04b`）+ `lab03-pg-million-rows-and-redis` + 更新术语红线手册
 - [x] `M2-T4` 项目二 `02-flashflow`（V1 模块化单体）：完整实现 + 用 `GoPulse`/压测打爆系统的瓶颈复现报告
-- [ ] `M2-T5a` Stage 3A（上）：消息队列零基础精讲（Redpanda/Kafka 模型、Partition/Offset/Consumer Group、可靠性/幂等/DLQ、`twmb/franz-go`）+ `lab01-redpanda-zero-to-one`
-- [ ] `M2-T5b` Stage 3A（下）：分布式一致性与锁（Redis+Lua 原子扣减、分布式锁、Transactional Outbox）+ gRPC/Protobuf 服务拆分 + `lab02-outbox-and-grpc`
+- [x] `M2-T5a` Stage 3A（上）：消息队列零基础精讲（Redpanda/Kafka 模型、Partition/Offset/Consumer Group、可靠性/幂等/DLQ、`twmb/franz-go`）+ `lab01-redpanda-zero-to-one`
+- [x] `M2-T5b` Stage 3A（下）：分布式一致性与锁（Redis+Lua 原子扣减、分布式锁、Transactional Outbox）+ gRPC/Protobuf 服务拆分 + `lab02-outbox-and-grpc`
 - [ ] `M2-T6` Stage 3B：高可用稳定性工程（限流/熔断/`singleflight`/退避重试）+ OpenTelemetry 可观测性与《接口变慢 10 分钟排障 SOP》+ 更新术语红线手册
 - [ ] `M2-T7` 项目二 `02-flashflow`（V2 分布式演进版）：Redis+Lua、Redpanda 削峰、Outbox、gRPC 库存服务、完整观测面板与压测对比
 

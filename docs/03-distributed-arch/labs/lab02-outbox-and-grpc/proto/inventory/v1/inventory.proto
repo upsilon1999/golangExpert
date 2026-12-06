@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package inventory.v1;
+
+// go_package 决定 protoc-gen-go 生成的 Go 包路径与包名
+option go_package = "github.com/golangExpert/lab02-outbox-and-grpc/gen/inventoryv1;inventoryv1";
+
+// DeductStatus 演示枚举演化铁律：0 值必须保留为 UNSPECIFIED
+enum DeductStatus {
+  DEDUCT_STATUS_UNSPECIFIED = 0;
+  DEDUCT_STATUS_SUCCEEDED = 1;
+  DEDUCT_STATUS_INSUFFICIENT_STOCK = 2;
+  DEDUCT_STATUS_DUPLICATE_REQUEST = 3;
+}
+
+// ReserveStockRequest 扣减/核销库存请求
+message ReserveStockRequest {
+  // 演示向后兼容演化红线：曾经废弃的字段编号 99 必须用 reserved 永久封存
+  reserved 99;
+  reserved "legacy_warehouse_code";
+
+  string order_id = 1;
+  string sku_id = 2;
+  int32 quantity = 3;
+  // 幂等键：确保消费者重试或网络超时重试不会重复扣减同一笔订单库存
+  string idempotency_key = 4;
+  // 仅用于教学实验：模拟下游慢 SQL 延迟（毫秒），观察 gRPC Context Deadline 级联取消
+  int32 simulate_delay_ms = 5;
+}
+
+// ReserveStockResponse 扣减结果响应
+message ReserveStockResponse {
+  DeductStatus status = 1;
+  int32 remaining_stock = 2;
+  string message = 3;
+}
+
+// WatchStockRequest 服务端流式订阅某商品的实时库存变化
+message WatchStockRequest {
+  string sku_id = 1;
+}
+
+// StockEvent 服务端推送的库存变更事件
+message StockEvent {
+  string sku_id = 1;
+  int32 remaining_stock = 2;
+  string reason = 3;
+  int64 timestamp_unix_ms = 4;
+}
+
+// InventoryService 库存微服务契约（对应 FlashFlow V2 拆分的独立库存服务）
+service InventoryService {
+  // Unary（一元 RPC）：最常用的请求-响应模式，扣减库存
+  rpc ReserveStock(ReserveStockRequest) returns (ReserveStockResponse);
+
+  // Server Streaming（服务端流）：客户端发 1 次请求，服务端持续推送库存变化快照
+  rpc WatchStock(WatchStockRequest) returns (stream StockEvent);
+}
