@@ -30,8 +30,8 @@
 ## Milestone 2：Docker 底座 + Stage 2 & Stage 3 自学文档 + 项目二 `FlashFlow`（详见 `specs/02-stage-2-3-spec.md`）
 
 - [x] `M2-T1` `infra/` 本机 Docker Compose 分层编排（PostgreSQL+pgvector、Redis、Redpanda+Console、Prometheus/Grafana/Jaeger）及零基础启停验证指南
-- [ ] `M2-T2` Stage 2A：从 `net/http` 标准库源码到 Gin 中间件、优雅停机、Clean Architecture 分层与依赖注入 + `lab01`
-- [ ] `M2-T3a` Stage 2B（上）：PostgreSQL 零基础工程化（连接池/迁移/`pgx/v5 + sqlc`）与事务/MVCC/行锁/死锁实战 + `lab02-pg-lock-and-sqlc`
+- [x] `M2-T2` Stage 2A：从 `net/http` 标准库源码到 Gin 中间件、优雅停机、Clean Architecture 分层与依赖注入 + `lab01` / `lab01b`
+- [x] `M2-T3a` Stage 2B（上）：PostgreSQL 零基础工程化（连接池/迁移/`pgx/v5 + sqlc`）与事务/MVCC/行锁/死锁实战 + `lab02-pg-lock-and-sqlc`
 - [ ] `M2-T3b` Stage 2B（下）：PostgreSQL 百万级大表索引与慢查询调优专项 + Redis 缓存与安全鉴权 + `lab03-pg-million-rows-and-redis` + 更新术语红线手册
 - [ ] `M2-T4` 项目二 `02-flashflow`（V1 模块化单体）：完整实现 + 用 `GoPulse`/压测打爆系统的瓶颈复现报告
 - [ ] `M2-T5a` Stage 3A（上）：消息队列零基础精讲（Redpanda/Kafka 模型、Partition/Offset/Consumer Group、可靠性/幂等/DLQ、`twmb/franz-go`）+ `lab01-redpanda-zero-to-one`

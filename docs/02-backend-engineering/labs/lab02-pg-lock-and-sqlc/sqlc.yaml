@@ -1,0 +1,29 @@
+# sqlc v2 配置文件（编译期 SQL -> 强类型 Go 代码）
+# 在本目录执行 `sqlc generate` 即可根据 migrations/ 和 queries/ 自动重新生成 internal/db/sqlc/*.go
+version: "2"
+sql:
+  - engine: "postgresql"
+    # Schema 来源：直接复用 golang-migrate 的迁移脚本目录，保证建表结构是唯一真相源
+    schema: "migrations"
+    # 查询 SQL 来源：所有手写 SQL 与签名注解放在这里
+    queries: "queries"
+    gen:
+      go:
+        package: "sqlc"
+        out: "internal/db/sqlc"
+        # 强制使用 pgx/v5 原生驱动（不要退回老旧的 lib/pq）
+        sql_package: "pgx/v5"
+        # 生成 Querier 接口，方便 Service 层依赖反转与零 DB 单元测试 Mock
+        emit_interface: true
+        # 返回切片时优先返回空切片 []T{} 而非 nil，避免 JSON 序列化出 null
+        emit_empty_slices: true
+        # 生成 JSON struct tag（如 json:"balance_cents"）
+        emit_json_tags: true
+        # 禁用指针嵌套空值时尽量用明确类型；本实验金额统一采用 BIGINT（分）避免浮点误差
+        emit_exact_table_names: false
+        # 生产级类型覆盖：让 TIMESTAMPTZ 直接映射为标准库 time.Time（pgx/v5 原生支持扫描）
+        overrides:
+          - db_type: "timestamptz"
+            go_type:
+              import: "time"
+              type: "Time"
