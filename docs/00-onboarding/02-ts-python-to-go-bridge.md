@@ -720,4 +720,4 @@ go test -race -v ./...
 
 ---
 
-> **下一阶段预告**：恭喜完成 Stage 0！接下来在 **Stage 1A** 中，我们将深入 Go 语言最底层的核心原理——从 `docs/01-go-internals/01-memory-values-pointers.md` 开始，彻底打通值语义、指针、Slice/Map 内存布局、隐式接口与错误处理哲学。
+> **下一阶段预告**：恭喜完成 Stage 0！接下来在 **Stage 1A** 中，我们将从零基础完整语法基石出发——先从 `docs/01-go-internals/00a-syntax-basics-types-and-control-flow.md` 系统打通变量/常量/类型/控制流与函数/闭包/`defer`/结构体，再逐步深入值语义、指针、Slice/Map 内存布局、隐式接口、泛型与错误处理哲学。

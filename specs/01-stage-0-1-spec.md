@@ -4,7 +4,7 @@
 
 ---
 
-## 任务拆解清单（共 5 个小任务，逐个按三阶段闭环交付）
+## 任务拆解清单（共 6 个小任务，逐个按三阶段闭环交付）
 
 ### `M1-T1`：Stage 0 — 环境搭建与 TS/Python → Go 心智速通
 - **产出文件**：
@@ -16,19 +16,34 @@
   - 包含一个可实际运行的“TS 异步聚合脚本 → 地道 Go 改写”对比实操。
 - **验收门禁**：完全不懂 Go 的前端工程师按文档从零配好环境并跑通第一个 Go 测试；无前置知识断层。
 
-### `M1-T2`：Stage 1A — 类型系统、内存本质、隐式接口与错误处理 + Mini-Lab 1
+### `M1-T2a`：Stage 1A（上）— Go 零基础完整语法基石与内存/指针/方法 + Mini-Lab 0
 - **产出文件**：
+  - `docs/01-go-internals/00a-syntax-basics-types-and-control-flow.md`
+  - `docs/01-go-internals/00b-functions-closures-defer-and-structs.md`
   - `docs/01-go-internals/01-memory-values-pointers.md`
-  - `docs/01-go-internals/02-slice-map-string-internals.md`
-  - `docs/01-go-internals/03-composition-interfaces-generics.md`
+  - `docs/01-go-internals/labs/lab00-syntax-basics/`（含可运行语法基石 Demo、内存对齐与指针/接收者验证测试）
+- **必覆盖核心点**：
+  - 程序结构、`package`/`import`、`init()` 执行顺序、导出规则、`var`/`:=`/零值/块作用域、`const` 无类型常量与 `iota` 枚举。
+  - 全部基本数据类型、强类型显式转换（`string(65)` 陷阱 vs `strconv`）、类型定义 vs 类型别名、运算符、`if`/`for`/`for range`（含 Go 1.22 特性）/`switch`/标签跳转、`fmt` 格式化动词。
+  - 函数全语法（多返回值、命名返回值、可变参数 `...T`、闭包变量捕获、`defer` 立即求值 vs 闭包求值）、定长数组 `[N]T`、Struct 基础全语法（字面量/匿名/可比较性/Tag/构造函数）与 `encoding/json` 基础。
+  - 值语义 vs 指针（`&`/`*`、`new` vs `make`）、Struct 内存对齐（`unsafe.Sizeof` 实测）、方法与值/指针接收者决策铁律。
+- **验收门禁**：`lab00` 全部通过 `go vet ./...` 与 `go test -v ./...`（支持 `-race` 时同步验证）；基础偏弱的零 Go 学员仅凭本批文档即可从零掌握除并发外的 Go 基础语法并跑通所有 Demo。
+
+### `M1-T2b`：Stage 1A（下）— Slice/Map/String 底层、组合/接口/泛型与错误处理 + Mini-Lab 1
+- **产出文件**：
+  - `docs/01-go-internals/02a-slice-internals.md`
+  - `docs/01-go-internals/02b-map-string-utf8-internals.md`
+  - `docs/01-go-internals/03a-composition-and-interfaces.md`
+  - `docs/01-go-internals/03b-generics-and-practical-patterns.md`
   - `docs/01-go-internals/04-error-handling-philosophy.md`
   - `docs/01-go-internals/labs/lab01-slice-map-interface/`（含可运行故障复现代码 + 修复测试）
 - **必覆盖核心点**：
-  - 值语义 vs 指针、值接收者 vs 指针接收者决策规则。
-  - Slice 三元组内存图、扩容翻倍与共享底层数组污染、`map` 非并发安全与随机遍历、UTF-8 与 `rune`。
-  - 隐式 Interface、“消费方定义接口”解耦思想、著名的 `nil` 接口陷阱（`type != nil, data == nil`）、泛型克制使用准则。
-  - Error-as-Value、`%w` 错误链、`errors.Is/As`、`panic/recover` 红线。
-- **验收门禁**：`lab01` 所有测试可通过 `go test -v ./...`；学员能清晰画出 Slice 共享内存图与解释 `nil` 接口为何不等于 `nil`。
+  - Slice 三元组（`ptr/len/cap`）内存图、扩容规律与共享底层数组污染、Full Slice Expression `s[a:b:c]`、`copy` 与 `slices` 包、`nil` 切片 vs 空切片（含 JSON 差异）。
+  - `map` 基本操作与底层桶结构、随机遍历、并发读写 Fatal Panic、`maps` 包；`string` 不可变底层、`[]byte`/`rune` 与 UTF-8、`strings.Builder`。
+  - Struct 嵌套组合与方法提升、隐式 Interface、“消费方定义小接口”解耦、类型断言与 Type Switch、`iface`/`eface` 与著名的 `nil` 接口陷阱、编译期接口校验。
+  - Go 泛型函数/类型/约束（`any`/`comparable`/联合/`~T`）、类型推导与克制使用准则。
+  - Error-as-Value、Sentinel Error、自定义 Error、`%w` 错误链、`errors.Is`/`errors.As`/`errors.Join`、`panic`/`recover` 红线。
+- **验收门禁**：`lab01` 所有测试通过 `go vet ./...` 与 `go test -v ./...`（及 `-race` 验证）；学员能清晰画出 Slice 共享内存图、解释 `nil` 接口为何不等于 `nil`，并独立完成消费方小接口重构与错误链处理。
 
 ### `M1-T3`：Stage 1B — 并发编程核心（GMP、Channel、sync、Context）+ Mini-Labs 2 & 3
 - **产出文件**：

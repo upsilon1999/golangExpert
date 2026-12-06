@@ -15,13 +15,17 @@
 
 ## Stage 1：Go 语言本质、并发编程与运行时内核（`docs/01-go-internals/`）
 
-### 1A：类型系统、内存布局与错误处理
+### 1A：零基础完整语法、类型系统、内存布局与错误处理
 | 文档文件 | 核心知识点 | TS / Python 心智锚点 | Mini-Lab / 检验标准 |
 | :--- | :--- | :--- | :--- |
-| `01-memory-values-pointers.md` | 值传递本质、指针语法与安全边界、Struct 内存对齐、方法接收者（值接收者 vs 指针接收者的选择铁律） | JS 对象总是传引用 vs Go 一切皆值拷贝 | 画出指针与值拷贝的内存图；修正常见接收者混用 Bug |
-| `02-slice-map-string-internals.md` | Slice 三元组（ptr/len/cap）、扩容机制与**共享底层数组污染**、Map 底层桶结构与**并发读写 Panic**、`string`/`[]byte`/`rune` 与 UTF-8 编码 | JS `Array.slice()` 返回新数组 vs Go `s[a:b]` 共享底层内存；Python `dict` vs Go `map` 顺序随机 | **Mini-Lab 1**：复现并修复 Slice 共享污染与 Map 并发写崩溃 |
-| `03-composition-interfaces-generics.md` | Struct 嵌套组合、**隐式 Interface**（消费方定义接口）、`iface`/`eface` 与著名的 **`nil` 接口陷阱**、Go 泛型（何时该用、何时不该用） | TS 结构化类型与鸭子类型 vs Go 隐式接口；解耦依赖反转 | 重构一个紧耦合服务，用“消费方小接口”实现可 Mock 单元测试 |
-| `04-error-handling-philosophy.md` | `error` 接口本质、Sentinel Error、自定义 Error 类型、`fmt.Errorf("%w")` 包装链、`errors.Is`/`errors.As`、`panic`/`recover` 的严格边界 | JS/Python `try-catch` 异常栈 vs Go 显式控制流；为什么绝不用 `panic` 做业务报错 | 编写一套带错误码与根因链的分层错误处理模块 |
+| `00a-syntax-basics-types-and-control-flow.md` | 程序入口与包/`import`/`init()` 顺序、`var`/`:=`/零值/作用域、`const` 无类型常量与 `iota`、全部基础数据类型与显式转换（`string(65)` 坑 vs `strconv`）、类型定义 vs 类型别名、运算符、`if`/`for`/`for range`（含 Go 1.22 特性）/`switch`/标签跳转、`fmt` 格式化动词 | 从零讲透 Go 完整基础语法，消除 TS/Python 迁移过程中的语法盲区与真值/隐式转换惯性 | **Mini-Lab 0**：跑通语法基石演练测试（`iota` 位掩码、类型转换、`for range`、Type Switch、`fmt`/`strconv`） |
+| `00b-functions-closures-defer-and-structs.md` | 函数签名、多返回值、命名返回值与裸返回坑、可变参数 `...T`、一等公民函数与闭包变量捕获、`defer` 完整语义（LIFO + 参数立即求值 vs 闭包求值 + 命名返回值交互）、固定数组 `[N]T`、Struct 基础语法/匿名结构体/可比较性/Tag/构造函数、`encoding/json` 基础 | 对比 JS 箭头函数闭包、`try-finally`、Python `with` 与对象字面量，掌握 Go 函数与结构体工程惯用法 | **Mini-Lab 0**：验证闭包捕获、`defer` 立即求值 vs 闭包延迟求值、Struct 比较与 JSON 序列化规则 |
+| `01-memory-values-pointers.md` | 值传递本质、指针语法 `&`/`*` 与安全边界、`new` vs `make`、Struct 内存对齐（`unsafe.Sizeof` 实测）、方法接收者（值接收者 vs 指针接收者的选择铁律） | JS 对象总是传引用 vs Go 一切皆值拷贝 | 画出指针与值拷贝的内存图；实测 Struct 内存对齐；修正常见接收者混用 Bug |
+| `02a-slice-internals.md` | 数组到切片演进、Slice 三元组（`ptr/len/cap`）、扩容机制与**共享底层数组污染**、Full Slice Expression `s[a:b:c]`、`copy` 与 `slices` 标准库包、`nil` 切片 vs 空切片（含 JSON 差异） | JS `Array.slice()` 返回新数组 vs Go `s[a:b]` 共享底层内存 | **Mini-Lab 1**：复现并修复 Slice 共享底层数组污染与内存泄漏 |
+| `02b-map-string-utf8-internals.md` | Map 基本操作（comma-ok、`delete`、随机遍历）、底层哈希桶结构与**并发读写 Fatal Panic**、`maps` 标准库包、`string` 不可变底层结构、`[]byte`/`rune` 与 UTF-8 编码、`strings.Builder` 性能对比 | Python `dict` 保序 vs Go `map` 顺序随机；JS UTF-16 `length` vs Go UTF-8 字节长度 | **Mini-Lab 1**：复现并修复 Map 并发写崩溃，正确处理多语言 UTF-8 字符串 |
+| `03a-composition-and-interfaces.md` | Struct 嵌套组合与方法提升、**隐式 Interface**（消费方定义小接口）、类型断言 `v, ok := x.(T)` 与 Type Switch、`iface`/`eface` 与著名的 **`nil` 接口陷阱**、编译期接口校验 `var _ I = (*T)(nil)` | TS 结构化类型与鸭子类型 vs Go 隐式接口；组合优于继承与依赖反转 | **Mini-Lab 1**：复现 `nil` 接口陷阱；重构紧耦合服务，用“消费方小接口”实现可 Mock 单元测试 |
+| `03b-generics-and-practical-patterns.md` | Go 1.18+ 泛型函数与泛型类型、类型约束（`any`/`comparable`/联合类型/`~T` 近似约束）、类型推导、泛型 vs Interface 的选型边界与克制使用准则 | 对比 TS 类型体操泛型（编译期擦除）vs Go 务实运行时泛型 | 编写可复用的通用泛型工具函数并辨析“何时该用泛型、何时该用接口” |
+| `04-error-handling-philosophy.md` | `error` 接口本质、Sentinel Error、自定义 Error 类型、`fmt.Errorf("%w")` 包装链、`errors.Is`/`errors.As`/`errors.Join`、`panic`/`recover` 的严格边界与恢复实战 | JS/Python `try-catch` 异常栈 vs Go 显式控制流；为什么绝不用 `panic` 做业务报错 | **Mini-Lab 1**：编写一套带错误码与根因链的分层错误处理模块并验证 `errors.Is`/`As` |
 
 ### 1B：并发编程核心（打破单线程心智）
 | 文档文件 | 核心知识点 | TS / Python 心智锚点 | Mini-Lab / 检验标准 |
