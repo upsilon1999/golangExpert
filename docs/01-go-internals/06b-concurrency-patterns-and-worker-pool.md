@@ -3,7 +3,7 @@
 > **所属阶段**：Stage 1B（并发编程核心）  
 > **建议学习时长**：3 ~ 3.5 小时  
 > **前置阅读**：[06a — Channel 基础、阻塞死锁与 `select` 多路复用](./06a-channel-basics-and-select.md)、[03b — Go 泛型机制与工程克制使用准则](./03b-generics-and-practical-patterns.md)  
-> **下一阶段**：Stage 1B（下）— `07-sync-primitives-and-memory-model.md`（共享内存竞态与 `sync` 原语）
+> **下一篇**：[07 — 共享内存竞态、`sync` 原语全家桶与 Go 内存模型](./07-sync-primitives-and-memory-model.md)
 
 ---
 
@@ -536,4 +536,4 @@ func OrDone[T any](done <-chan struct{}, c <-chan T) <-chan T {
 
 ---
 
-> **下一阶段预告**：到目前为止，我们一直遵循“通过 Channel 通信来共享内存”。但在真实的 Go 后端开发里（如高并发内存缓存、连接池计数、单例初始化），**直接多个 Goroutine 共享同一块内存**同样无处不在！在 **Stage 1B（下）** 的 `07-sync-primitives-and-memory-model.md`（共享内存竞态、`sync` 原语全家桶与内存模型）中，我们将亲手用 `go test -race` 抓出多核 CPU 下的幽灵数据竞态！
+> **下一阶段预告**：到目前为止，我们一直遵循“通过 Channel 通信来共享内存”。但在真实的 Go 后端开发里（如高并发内存缓存、连接池计数、单例初始化），**直接多个 Goroutine 共享同一块内存**同样无处不在！在 **Stage 1B（下）** 的 [07 — 共享内存竞态、`sync` 原语全家桶与 Go 内存模型](./07-sync-primitives-and-memory-model.md) 中，我们将亲手用 `go test -race` 抓出多核 CPU 下的幽灵数据竞态！

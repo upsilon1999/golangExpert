@@ -1,0 +1,8 @@
+# 编译产物与性能采样临时文件
+gopulse
+gopulse.exe
+mocktarget
+mocktarget.exe
+*.prof
+*.out
+*.test
