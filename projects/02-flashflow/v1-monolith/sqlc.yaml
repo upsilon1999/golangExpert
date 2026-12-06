@@ -1,0 +1,25 @@
+# sqlc v2 配置文件（编译期 SQL -> 强类型 Go 代码）
+# 修改 migrations/ 或 queries/ 后，在本目录执行 `sqlc generate` 即可重新生成 internal/db/sqlc/*.go
+version: "2"
+sql:
+  - engine: "postgresql"
+    # 直接复用迁移目录作为 Schema 唯一真相源，杜绝模型定义与真实表结构漂移
+    schema: "migrations"
+    queries: "queries"
+    gen:
+      go:
+        package: "sqlc"
+        out: "internal/db/sqlc"
+        # 强制使用现代原生驱动 pgx/v5
+        sql_package: "pgx/v5"
+        # 生成 Querier 接口，支撑依赖反转与纯内存单元测试 Mock
+        emit_interface: true
+        # 空列表返回 []T{} 而非 nil，避免前端收到 JSON null
+        emit_empty_slices: true
+        emit_json_tags: true
+        emit_exact_table_names: false
+        overrides:
+          - db_type: "timestamptz"
+            go_type:
+              import: "time"
+              type: "Time"

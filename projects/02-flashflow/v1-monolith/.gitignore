@@ -1,0 +1,7 @@
+# Local compiled binaries & temporary load test outputs
+flashflow-v1.exe
+flashflow-v1
+*.prof
+*.out
+*.log
+.env
