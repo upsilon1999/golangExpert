@@ -6,7 +6,7 @@
 > - [02 — 分布式一致性、Redis + Lua 原子预扣、分布式锁与 Transactional Outbox](./02-distributed-consistency-and-locks.md)
 > - [01 — `net/http` 底层连接模型、洋葱中间件与优雅停机](../02-backend-engineering/01-net-http-internals-and-graceful-shutdown.md)
 > - [08 — `context.Context` 树形取消与防泄漏](../01-go-internals/08-context-propagation-and-lifecycle.md)  
-> **下一篇**：`04a-resilience-patterns.md` — 高可用稳定性工程：限流、熔断、`singleflight` 与退避重试（将于 `M2-T6` 交付）  
+> **下一篇**：[04a — 高可用稳定性工程：限流、熔断、`singleflight`、退避重试与并发扇出](./04a-resilience-patterns.md)  
 > **配套实验**：[Mini-Lab 2 — Redis+Lua、分布式锁、Outbox 与 gRPC 级联取消实战](./labs/lab02-outbox-and-grpc/README.md)
 
 ---

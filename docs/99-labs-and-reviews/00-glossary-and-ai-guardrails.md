@@ -3,7 +3,7 @@
 > **定位**：本手册是贯穿 `golangExpert` 全课程的**架构师随身速查卡**与 **AI 编程护栏库**，随每个阶段收官增量沉淀：
 > - ✅ **Stage 0–1（已收录）**：Go 语言内核、内存模型、并发调度、生命周期、测试、GC 与 `pprof` 调优
 > - ✅ **Stage 2（已收录）**：`net/http`/Gin、Clean Architecture、PostgreSQL MVCC/行锁/百万级大表索引、Redis 缓存与安全鉴权
-> - ⏳ **Stage 3（将于 `M2-T6` 追加）**：Redpanda/Kafka 消息队列、分布式一致性/Outbox、gRPC、高可用容错与 OpenTelemetry 可观测性
+> - ✅ **Stage 3（已收录）**：Redpanda/Kafka 消息队列、分布式一致性/Outbox、gRPC/Protobuf、高可用容错、OpenTelemetry 可观测性与慢接口 10 分钟排障 SOP
 > - ⏳ **Stage 4（将于 `M3-T2b` 追加）**：GORM vs `sqlc`、LLM Gateway 流控背压、RAG/`pgvector`、Agent 状态机与容量估算
 > - ⏳ **全阶段定稿（将于 `M3-T5a` 汇总校验）**
 
@@ -219,3 +219,99 @@
 | **22** | `sha256.Sum256([]byte(password))` 或用户 Struct 密码字段无 `json:"-"` | 脱库后被 GPU 彩虹表秒破；接口序列化直接泄漏密码哈希 | “改用 `golang.org/x/crypto/bcrypt` 慢哈希，并给 `PasswordHash` 加上 `json:\"-\"` 标签。” |
 | **23** | `jwt.Parse(...)` 未限定签名算法白名单，或硬编码 `"secret"` 弱密钥 | 存在致命 `alg:none` / 算法混淆绕过与离线爆破风险 | “密钥从环境变量读取且校验 `>= 32` 字节；验签强制加 `WithValidMethods([]string{\"HS256\"})` 并校验 `typ` 与吊销黑名单。” |
 | **24** | `GET /orders/:id` 只按 `id` 查库，或用 `fmt.Sprintf` 拼 `ORDER BY %s` | **水平越权（IDOR）**偷看他人订单；动态排序引发 **SQL 注入** | “SQL `WHERE` 必须从 JWT Context 绑定 `AND user_id = $2`；动态排序改为 `switch` 固定白名单映射。” |
+
+---
+
+## 第七部分：Stage 3 核心术语与边界口诀速查表（MQ / 分布式一致性 / gRPC / 高可用 / 可观测性）
+
+### 7.1 消息队列（Redpanda / Kafka）与分布式一致性
+
+| 术语（中英） | 一句话人话解释 | TS / Python 直觉对照 | 架构师边界口诀 & 关联文档 |
+| :--- | :--- | :--- | :--- |
+| **Topic / Partition / Offset** | Topic 是业务大类，Partition 是有序追加日志分片，Offset 是分片内单调递增的消费书签 | 银行分业务窗口排队叫号机，每个窗口独立维护当前叫到第几号 | 并行度上限 = Partition 数量；**局部顺序消费必须同 Key 发往同 Partition** [01a](../03-distributed-arch/01a-mq-concepts-and-redpanda-architecture.md) |
+| **Consumer Group & Rebalance** | 同一消费者组内多个实例分摊 Partition 消费；增删节点或消费卡死触发分区重分配 | 餐厅多名服务员分担不同桌号，有人请假时重新划分负责区域 | `franz-go` 必须配 `BlockRebalanceOnPoll` + `OnPartitionsRevoked` 钩子防止重平衡期间错乱提交 [01a](../03-distributed-arch/01a-mq-concepts-and-redpanda-architecture.md) / [01b](../03-distributed-arch/01b-mq-reliability-idempotency-and-franz-go.md) |
+| **Consumer Lag（消费堆积）** | 分区最新写入偏移量（Log End Offset）减去消费者已提交偏移量（Current Offset） | 厨房待做订单队列越积越长，说明消费速度赶不上生产速度 | 监控 Lag 必须看**持续上升斜率**，而非短时大促削峰尖峰 [01a](../03-distributed-arch/01a-mq-concepts-and-redpanda-architecture.md) |
+| **At-least-once + 业务幂等** | 生产关 AutoCommit、先写库成功再手动 Commit Offset，配合消费端唯一键/状态机防重复生效 | 类似前端支付 `X-Idempotency-Key` 应对断网重试 | **工业界唯一真理**：`业务级精确一次 = At-least-once + 消费者幂等` [01b](../03-distributed-arch/01b-mq-reliability-idempotency-and-franz-go.md) |
+| **毒丸消息与死信队列（DLQ）** | 永远无法解析或校验必败的坏消息；超重试次数后必须转存专门 DLQ Topic 并提交原 Offset | 把卡住流水线的残次品挑进隔离筐，让后面 10 万件正常货继续流动 | 绝不无限重试坏消息卡死整个分区；DLQ 必带原 Topic/Partition/Offset/错误原因元数据 [01b](../03-distributed-arch/01b-mq-reliability-idempotency-and-franz-go.md) |
+| **Redis + Lua 原子脚本（TOCTOU 防护）** | 把“查库存 → 判断 → 扣减 → 幂等记录”塞进单条 Lua 在 Redis 单线程原子执行 | 消灭异步 `GET` 和 `DECR` 之间被其他协程插队导致超卖的时间窗 | 高并发扣减严禁 `GET→if→DECR`；脚本优先用 `redis.NewScript`（自动 `EVALSHA` 缓存） [02](../03-distributed-arch/02-distributed-consistency-and-locks.md) |
+| **分布式锁（Token / Watchdog / Fencing）** | 跨进程互斥租约，必须 `SET NX PX <唯一token>`、Lua 校验归属释放、长业务续期 | 跨多台机器版的 `sync.Mutex`，但面临 GC 停顿与主从切换丢锁边界 | 严禁用裸 `DEL` 误删他人锁；资金核心链路终极防线永远是**数据库唯一约束/版本号（Fencing Token）** [02](../03-distributed-arch/02-distributed-consistency-and-locks.md) |
+| **Transactional Outbox（本地消息表）** | 在**同一个 PG 本地事务**内同时写业务表与 `outbox_events` 表，再由 Relay 异步投递 MQ | 先把发信草稿跟账本一起锁进保险柜，再派邮差反复投递直到寄出 | **严禁直接双写 DB + MQ！** 多副本 Relay 抢任务必用 `SELECT ... FOR UPDATE SKIP LOCKED` [02](../03-distributed-arch/02-distributed-consistency-and-locks.md) |
+| **Saga 补偿模式** | 把跨服务长事务拆为多个本地事务，任一步失败则逆序执行幂等补偿动作（如回补库存/退券） | 订机票成功但订酒店失败时，执行退票操作恢复最终一致 | 补偿逻辑必须**天生幂等且可重入** [02](../03-distributed-arch/02-distributed-consistency-and-locks.md) |
+
+### 7.2 微服务边界与 gRPC / Protobuf
+
+| 术语（中英） | 一句话人话解释 | TS / Python 直觉对照 | 架构师边界口诀 & 关联文档 |
+| :--- | :--- | :--- | :--- |
+| **MonolithFirst & Database-per-Service** | 先用模块化单体跑清边界再按痛点拆分；每个独立微服务必须独占自己的数据表 | 避免把一个项目过早拆成跨网络互相直连同一张表的“分布式大泥球” | **不拆微服务的理由比拆更重要**；严禁服务 A/B 直接跨界 `UPDATE` 对方表 [03](../03-distributed-arch/03-grpc-and-service-boundaries.md) |
+| **gRPC（HTTP/2 + Protobuf TLV）** | 基于 HTTP/2 单连接多路复用与二进制字段编号编码的高性能强契约 RPC 框架 | 后端内部服务版的“OpenAPI + 强类型 SDK 生成器 + 高速公路” | 对外浏览器用 HTTP/JSON，内部高频跨服务调用用 gRPC；永远复用单个 `*grpc.ClientConn` [03](../03-distributed-arch/03-grpc-and-service-boundaries.md) |
+| **Protobuf 向后兼容 6 条红线** | 字段靠编号（Tag）识别而非字段名，删字段必须 `reserved`，枚举 0 值必为 `UNSPECIFIED` | 防止灰度发布期间新老版本反序列化字段串位灾难 | 绝不复用已删除编号、绝不改现有字段不兼容类型、绝不给生产字段乱用 `required` [03](../03-distributed-arch/03-grpc-and-service-boundaries.md) |
+| **Interceptor & Context Deadline 传播** | gRPC 服务端/客户端洋葱拦截器与自动透传 `grpc-timeout` 实现跨进程级联取消 | 类似 Axios/Gin 中间件 + 跨网络自动递减剩余时间的 `AbortController` | 服务端入口必须装 Recovery 拦截器防 `panic` 崩进程；客户端必设超时并用标准 `status.Code` [03](../03-distributed-arch/03-grpc-and-service-boundaries.md) |
+
+### 7.3 高可用容错治理与可观测性三位一体
+
+| 术语（中英） | 一句话人话解释 | TS / Python 直觉对照 | 架构师边界口诀 & 关联文档 |
+| :--- | :--- | :--- | :--- |
+| **令牌桶 / 滑动窗口限流（Rate Limiting）** | 按速率放行稳态流量并容忍有限突发（令牌桶）或精确统计滑窗频次，超限返回 `429` | 后端入口防洪闸机，比前端节流更强硬且支持多实例全局配额 | 单机按 IP/User 限流必须定期清理过期 Key 防 OOM；集群级限流必用 **Redis + Lua** [04a](../03-distributed-arch/04a-resilience-patterns.md) |
+| **熔断器三态机（Circuit Breaker）** | `CLOSED`（正常）→ 错误率超阈跳 `OPEN`（微秒级快速失败）→ 冷却后 `HALF-OPEN` 放少量探针 | 家里配电箱空气开关：局部短路立刻跳闸保整栋楼不烧毁 | **绝不把业务 4xx 算进熔断失败**；绝不持锁执行下游调用；须处理 `panic` 防半开计数泄漏 [04a](../03-distributed-arch/04a-resilience-patterns.md) |
+| **SafeSingleflight（安全单飞合并）** | 并发热点回源合并为 1 次，并用 `DoChan + WithoutCancel + 独立超时 + 值拷贝` 防暗坑 | 避免 1000 个同时击穿的请求打爆 DB，同时防止首请求断连连坐其他 999 人 | 严禁裸传请求 `ctx` 与返回共享可变指针；回源失败及时 `Forget(key)` [04a](../03-distributed-arch/04a-resilience-patterns.md) |
+| **指数退避 + Full Jitter（随机抖动）** | 重试间隔指数拉长并在 `[0, cap]` 随机打散，彻底拍平千人齐步重砸下游的重试风暴 | 告别固定 `setTimeout(1000)` 齐步撞墙 | **仅限幂等操作**、白名单过滤绝不重试 4xx、`NewTimer+select` 响应 `ctx`、严禁多层叠加放大 [04a](../03-distributed-arch/04a-resilience-patterns.md) |
+| **`errgroup` 并发扇出 & 优雅降级** | 并发拉取多个下游把总 RT 降为 `max(RT)`，并严格区分强依赖 Fail-Fast 与弱依赖兜底 | 强弱依赖分治版 `Promise.all`，且用 `SetLimit(N)` 施压背压 | 弱依赖协程内消化错误降级返 `nil`，绝不连累核心链路；各协程写独立槽位零锁零竞态 [04a](../03-distributed-arch/04a-resilience-patterns.md) |
+| **可观测性三位一体（Metrics / Traces / Logs）** | Metrics 心电图报警、Traces 火焰图定层、Logs JSON 查案情，靠 `trace_id` 闭环串联 | 后端分布式世界的“超级浏览器 F12（Network + Performance + Console）” | 统一经 **OTel Collector** 解耦厂商锁定；优雅停机必调 `tp.Shutdown(ctx)` 防丢尾部 Span [04b](../03-distributed-arch/04b-observability-and-troubleshooting-sop.md) |
+| **W3C `traceparent` 跨进程传播** | 全球标准 HTTP/gRPC 头部格式，把上游 `TraceID` 与 `SpanID` 像接力棒一样传给下游 | 让跨 5 个微服务的调用在 Jaeger 中拼成一条完整不断链的火焰图 | 初始化 OTel 必同时注册 `TracerProvider` 与 `TextMapPropagator`；响应头回传 `X-Trace-Id` [04b](../03-distributed-arch/04b-observability-and-troubleshooting-sop.md) |
+| **RED / USE 方法 & 高基数爆炸** | 接口看 Rate/Errors/Duration（Histogram P95），资源看 Utilization/Saturation/Errors | 绝不能把 `user_id`/`order_id`/原始 URL 塞进 Prometheus Label 炸毁内存 | Label 只用静态路由模板（低基数）；高基数 ID 只进 Trace Attribute 与 `slog` JSON [04b](../03-distributed-arch/04b-observability-and-troubleshooting-sop.md) |
+| **接口变慢 10 分钟排障 SOP** | 复现定界 → Grafana 看 RED/Goroutine → Jaeger 定层 → `pprof` / PG 三板斧 → 量化复测 | 彻底告别“靠猜和重启大法”，10 分钟内拿铁证破案 | Jaeger 出现大段空白 Gap 优先查连接池排队、全局 Mutex 锁竞争、GC STW 与 CPU 限流 [04b](../03-distributed-arch/04b-observability-and-troubleshooting-sop.md) |
+
+---
+
+## 第八部分：可直接复制给 AI 的 Go 工程红线约束清单（Stage 3 追加版）
+
+> 编写任何 MQ（Redpanda/Kafka）、分布式锁/Outbox、gRPC、限流熔断重试或 OpenTelemetry/Prometheus 代码时，请把本块追加到 Stage 0–2 红线下方一同喂给 AI：
+
+```markdown
+### Go 消息队列、分布式一致性、gRPC、高可用与可观测性红线（Stage 3 强制约束）
+
+9. **消息队列（Redpanda / Kafka + `twmb/franz-go`）**
+   - Producer 必须使用 `kgo.AllISRAcks()`（开启幂等写）并确保需保序业务使用一致的 Partition Key（如 `order_id`）。
+   - Consumer 严禁依赖默认自动提交：必须显式配置 `kgo.DisableAutoCommit()`、`kgo.BlockRebalanceOnPoll()` 与 `OnPartitionsRevoked` 优雅收尾，坚持“先处理业务成功落库，再手动提交 Offset”（At-least-once）。
+   - 所有消费者逻辑必须具备幂等性（数据库唯一去重表 / 乐观状态机条件更新），并实现分级重试 + 携带原错元数据的死信队列（DLQ），严禁让单条毒丸消息无限重试卡死分区。
+
+10. **分布式一致性、Lua、锁与 Outbox**
+    - 严禁在 Go 中用 `GET -> if -> DECR` 做 Redis 库存扣减或集群限流：必须封装为单条 `redis.NewScript` Lua 原子脚本（且脚本内优先用 `redis.call("TIME")` 防多机时钟漂移并设置合理 `EXPIRE`）。
+    - 分布式锁必须使用 `SET key uniqueToken NX PX ttl` + Lua 校验归属删除，严禁裸写 `DEL` 误删他人锁。
+    - 严禁“写完 PostgreSQL 直接调 MQ Publish”双写：跨 DB + MQ 必须落地 Transactional Outbox（同事务写业务表 + Outbox 表），多实例 Relay 轮询必用 `SELECT ... FOR UPDATE SKIP LOCKED`。
+
+11. **gRPC 与 Protobuf 契约规范**
+    - `.proto` 严格遵守向后兼容红线：枚举 0 值必为 `*_UNSPECIFIED`，删除字段必须添加 `reserved` 编号与名称，严禁修改既有字段编号或类型。
+    - 进程内必须全局复用单个 `*grpc.ClientConn`（HTTP/2 多路复用），严禁每次请求新建并关闭连接；每次 RPC 调用必须附带带超时的 `ctx`，绝不裸传 `context.Background()`。
+    - gRPC Server 必须挂载 Recovery 拦截器防止单个 RPC `panic` 击垮整个进程；业务错误必须映射到标准 `google.golang.org/grpc/codes` 状态码。
+
+12. **高可用容错（限流 / 熔断 / Singleflight / 重试 / 扇出）**
+    - 按 IP/User 建表做单机限流必须包含定期清理或 LRU 淘汰，防止内存泄漏；在线 API 限流采用快速失败（`429` + `Retry-After`）。
+    - 熔断器绝不能在持锁状态下调用下游函数，绝不能把正常业务 `4xx` 错误计入熔断失败率，且必须用 `defer` 妥善处理 `panic` 避免半开计数泄漏。
+    - 重试必须同时满足：仅限幂等操作、显式错误白名单（不重试 4xx 与 `ErrCircuitOpen`）、指数退避叠加 Full Jitter、使用 `time.NewTimer` + `select` 响应 `ctx.Done()`（严禁 `time.Sleep`）、遵循单层重试原则防重试放大。
+    - `errgroup` 并发扇出必须显式区分强依赖（返回错误触发级联取消）与弱依赖（内部消化降级返回 `nil`），大批量动态扇出必须调用 `g.SetLimit(N)`。
+
+13. **OpenTelemetry、Prometheus 与结构化日志可观测性**
+    - Prometheus Label 严禁出现高基数字段（`r.URL.Path`、`user_id`、`order_id`、`client_ip`、`err.Error()`），路由标签一律使用静态路由模板（如 `c.FullPath()` 或 `"/api/orders/{id}"`）；延迟指标一律用 Histogram（单位 `_seconds`），严禁跨实例平均 Summary 分位数。
+    - OpenTelemetry 必须走标准 OTLP（`otlptracegrpc`/`otlptracehttp`）对接 Collector，同时注册 `TracerProvider`（生产用 `WithBatcher` + `ParentBased` 采样）与 `W3C TraceContext` 传播器；每个 `tracer.Start` 下一行必须紧跟 `defer span.End()`；优雅停机必须调用 `tp.Shutdown(flushCtx)`。
+    - `log/slog` 必须包装 `TraceContextHandler` 自动注入 `trace_id`/`span_id`，且业务代码一律调用 `logger.InfoContext(ctx, ...)` / `ErrorContext(ctx, ...)`，严禁遗漏 `ctx` 导致日志脱链。
+```
+
+---
+
+## 第九部分：AI 生成 Go 代码 5 分钟闪电审查清单（Stage 3 新增必查 #25 ~ #36）
+
+| # | 代码里看到这个信号（立刻警觉！） | 潜在致命风险 | 你给 AI 的一句精准返工指令 |
+| :--- | :--- | :--- | :--- |
+| **25** | `kgo.NewClient(...)` 未显式配 `kgo.DisableAutoCommit()` | 消费者业务未落库前后台自动提交 Offset，进程崩了**永久丢单** | “显式开启 `kgo.DisableAutoCommit()` 与 `kgo.BlockRebalanceOnPoll()`，改为业务成功落库后再手动 `CommitRecords`。” |
+| **26** | 消费者 `if err != nil { continue }` 却不重试/不送 DLQ，或死循环卡死 | 要么悄悄吞掉失败订单，要么 1 条毒丸消息把整个分区堵死 | “区分临时故障（有限次退避重试）与不可恢复毒丸消息（附带原错元数据发往 DLQ Topic 后提交 Offset）。” |
+| **27** | `tx.Commit()` 紧接着直接写 `mqProducer.Produce(ctx, evt)` | **经典 DB + MQ 双写不一致**：发 MQ 失败或进程崩溃导致订单永久漏发事件 | “改为 Transactional Outbox：在同一个 PG 事务写订单与 `outbox_events`，由独立 Relay 用 `FOR UPDATE SKIP LOCKED` 投递。” |
+| **28** | `rdb.Del(ctx, lockKey)` 直接释放分布式锁，或 `Get` 后 `Decr` 扣库存 | 业务超时后**误删别人刚拿到的锁**；非原子扣减触发严重**超卖** | “锁释放与库存扣减全部改用单条 `redis.NewScript` Lua 脚本，锁释放先校验 `token` 一致再 `DEL`。” |
+| **29** | 每个业务函数里现写 `grpc.NewClient(...)` + `defer conn.Close()` | 彻底丧失 HTTP/2 长连接多路复用优势，高并发瞬间耗尽端口与 CPU | “在应用启动 DI 阶段创建并全局复用单个 `*grpc.ClientConn`，仅在优雅停机阶段关闭。” |
+| **30** | `proto` 文件把废弃字段编号直接复用给新字段，或枚举 `0` 值是有效业务态 | 灰度发布期间新老节点字段反序列化静默串值、未赋值默认落入有效态 | “废弃字段号必须声明 `reserved` 永不复用；枚举 `0` 值必须定义为 `*_UNSPECIFIED`。” |
+| **31** | `limiters[clientIP] = rate.NewLimiter(...)` 却无任何淘汰/清理逻辑 | 遭遇扫描或运行数周后 `map` 无限膨胀直至 Go 进程 **OOMKill** | “增加基于 `lastSeen` TTL 的定期清理或改用带容量上限的 LRU 缓存管理单机限流器。” |
+| **32** | `cb.mu.Lock(); err := fn(); cb.mu.Unlock()` 或把 `404/库存不足` 计入熔断 | 慢下游锁死全进程并发；异常业务参数把正常服务误触发熔断停服 | “拆为无锁执行 `fn()`；只对 5xx/网络超时计入熔断失败，过滤正常业务 4xx，并 `defer` 兜底 `panic` 计数。” |
+| **33** | `for i := 0; i < 3; i++ { ... time.Sleep(time.Second) }` | 无 Jitter 引发**重试风暴**、`time.Sleep` 无视 `ctx` 取消、且可能误重试非幂等写或 4xx | “改用指数退避 + Full Jitter、`time.NewTimer` 监听 `ctx.Done()`，显式白名单只重试幂等临时故障。” |
+| **34** | `metric.WithLabelValues(r.Method, r.URL.Path, userID)` | **Prometheus 高基数爆炸**，百万条时间序列瞬间打爆监控内存 | “`route` 改为静态路由模板（如 `/api/orders/{id}`），严禁把 `user_id`/动态路径放入 Prometheus Label。” |
+| **35** | `ctx, span := tracer.Start(...)` 后缺 `defer span.End()`，或漏配 `SetTextMapPropagator` | Span 泄漏且异常分支无追踪；跨微服务调用 Trace 断成两截串不起来 | “在 `tracer.Start` 下一行立即加 `defer span.End()`；初始化 OTel 时注册 `W3C TraceContext` 传播器并在停机调 `tp.Shutdown`。” |
+| **36** | 业务日志只写 `logger.Info("...")` 没传 `ctx`，导致 `slog` JSON 缺 `trace_id` | 日志与 Jaeger 火焰图彻底割裂，线上排障无法按单次请求串联现场 | “统一使用 `logger.InfoContext(ctx, ...)` / `ErrorContext(ctx, ...)`，并配置 `TraceContextHandler` 自动注入 `trace_id`。” |

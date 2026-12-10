@@ -1,0 +1,5 @@
+*.exe
+*.out
+*.log
+bin/
+.v2-pids.json

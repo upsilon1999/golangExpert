@@ -1,0 +1,165 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "FlashFlow V1 (Monolith :8081) vs V2 (Distributed :8082) Side-by-Side Performance & Pipeline Dashboard",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Side-by-side HTTP RPS comparison between FlashFlow V1 (:8081) and V2 Order API (:8082)",
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (job) (rate(http_requests_total{project=\"flashflow\"}[30s]))",
+          "legendFormat": "{{job}} RPS",
+          "refId": "A"
+        }
+      ],
+      "title": "FlashFlow V1 vs V2: HTTP Throughput (RPS)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Side-by-side HTTP P95 Latency comparison on /api/v1/orders/seckill",
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "id": 2,
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "histogram_quantile(0.95, sum by (le, job) (rate(http_request_duration_seconds_bucket{project=\"flashflow\"}[30s])))",
+          "legendFormat": "{{job}} P95",
+          "refId": "A"
+        }
+      ],
+      "title": "FlashFlow V1 vs V2: HTTP P95 Latency",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "PostgreSQL connection pool starvation comparison: V1 row-lock pileup vs V2 lock-free Outbox writes",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "id": 3,
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "flashflow_db_pool_empty_acquire_total",
+          "legendFormat": "{{job}} empty_acquire_total",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "flashflow_db_pool_acquired_conns",
+          "legendFormat": "{{job}} acquired_conns",
+          "refId": "B"
+        }
+      ],
+      "title": "PostgreSQL Pool Contention (V1 vs V2)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "FlashFlow V2 Seckill outcomes (accepted / out_of_stock / duplicate / rate_limited / error)",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "id": 4,
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "flashflow_v2_seckill_requests_total",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "title": "V2 Seckill Outcomes Distribution",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Pending outbox events waiting to be relayed to Redpanda (should rapidly drain back to 0)",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 16 },
+      "id": 5,
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "flashflow_v2_outbox_pending",
+          "legendFormat": "Outbox Pending",
+          "refId": "A"
+        }
+      ],
+      "title": "V2 Outbox Queue Backlog",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Concurrent cache misses coalesced by singleflight without hitting PostgreSQL",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 16 },
+      "id": 6,
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "flashflow_v2_singleflight_shared_total",
+          "legendFormat": "singleflight coalesced",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "flashflow_cache_requests_total{job=\"flashflow-v2-order-api\"}",
+          "legendFormat": "cache {{outcome}}",
+          "refId": "B"
+        }
+      ],
+      "title": "V2 Cache & Singleflight Protection",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Token Bucket rate-limiter rejections (HTTP 429)",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 16 },
+      "id": 7,
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "flashflow_v2_ratelimit_rejected_total",
+          "legendFormat": "429 rate limited",
+          "refId": "A"
+        }
+      ],
+      "title": "V2 Rate Limiter Rejections (429)",
+      "type": "stat"
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "tags": ["golangExpert", "flashflow", "v2", "distributed"],
+  "templating": { "list": [] },
+  "time": { "from": "now-15m", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "FlashFlow V1 vs V2 Distributed Pipeline",
+  "uid": "gx-flashflow-v2",
+  "version": 1,
+  "weekStart": ""
+}

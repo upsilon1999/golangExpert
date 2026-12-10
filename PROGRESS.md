@@ -36,8 +36,8 @@
 - [x] `M2-T4` 项目二 `02-flashflow`（V1 模块化单体）：完整实现 + 用 `GoPulse`/压测打爆系统的瓶颈复现报告
 - [x] `M2-T5a` Stage 3A（上）：消息队列零基础精讲（Redpanda/Kafka 模型、Partition/Offset/Consumer Group、可靠性/幂等/DLQ、`twmb/franz-go`）+ `lab01-redpanda-zero-to-one`
 - [x] `M2-T5b` Stage 3A（下）：分布式一致性与锁（Redis+Lua 原子扣减、分布式锁、Transactional Outbox）+ gRPC/Protobuf 服务拆分 + `lab02-outbox-and-grpc`
-- [ ] `M2-T6` Stage 3B：高可用稳定性工程（限流/熔断/`singleflight`/退避重试）+ OpenTelemetry 可观测性与《接口变慢 10 分钟排障 SOP》+ 更新术语红线手册
-- [ ] `M2-T7` 项目二 `02-flashflow`（V2 分布式演进版）：Redis+Lua、Redpanda 削峰、Outbox、gRPC 库存服务、完整观测面板与压测对比
+- [x] `M2-T6` Stage 3B：高可用稳定性工程（限流/熔断/`singleflight`/退避重试/并发扇出）+ OpenTelemetry 可观测性与《接口变慢 10 分钟排障 SOP》+ `lab03-resilience-and-observability` + 更新术语红线手册
+- [x] `M2-T7` 项目二 `02-flashflow`（V2 分布式演进版）：Redis+Lua、Redpanda 削峰、Outbox、gRPC 库存服务、完整观测面板与压测对比
 
 ---
 

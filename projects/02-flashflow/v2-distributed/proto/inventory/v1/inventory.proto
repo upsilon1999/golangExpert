@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package inventory.v1;
+
+option go_package = "example.com/flashflow-v2/gen/inventoryv1;inventoryv1";
+
+// DeductStatus 遵循 Protobuf 枚举向后兼容规范：0 值必须固定为 UNSPECIFIED。
+enum DeductStatus {
+  DEDUCT_STATUS_UNSPECIFIED = 0;
+  DEDUCT_STATUS_SUCCEEDED = 1;
+  DEDUCT_STATUS_INSUFFICIENT_STOCK = 2;
+  DEDUCT_STATUS_DUPLICATE_REQUEST = 3;
+  DEDUCT_STATUS_PRODUCT_NOT_FOUND = 4;
+}
+
+// DeductStockRequest 异步履约核销 PostgreSQL 最终库存请求。
+message DeductStockRequest {
+  // 向后兼容演化示例：保留已弃用字段编号，严禁复用
+  reserved 99;
+  reserved "legacy_warehouse_code";
+
+  string order_no = 1;
+  int64 product_id = 2;
+  int32 quantity = 3;
+  // 幂等键：确保 Consumer 网络超时重试时绝不重复扣减库存
+  string idempotency_key = 4;
+  // 教学压测对比参数：模拟慢库存核销耗时（毫秒），验证异步削峰与 gRPC Context 超时级联取消
+  int32 simulate_delay_ms = 5;
+}
+
+message DeductStockResponse {
+  DeductStatus status = 1;
+  int32 remaining_stock = 2;
+  string message = 3;
+}
+
+// ReleaseStockRequest 补偿释放库存请求（Saga 逆向补偿）。
+message ReleaseStockRequest {
+  string order_no = 1;
+  int64 product_id = 2;
+  int32 quantity = 3;
+  string idempotency_key = 4;
+}
+
+message ReleaseStockResponse {
+  bool released = 1;
+  int32 remaining_stock = 2;
+  string message = 3;
+}
+
+message GetStockRequest {
+  int64 product_id = 1;
+}
+
+message GetStockResponse {
+  int64 product_id = 1;
+  int32 total_stock = 2;
+  int32 available_stock = 3;
+  int32 reserved_stock = 4;
+  int64 version = 5;
+}
+
+// InventoryService 独立库存微服务 gRPC 契约（监听 :9091）。
+service InventoryService {
+  // DeductStock 幂等核销 PostgreSQL 权威库存
+  rpc DeductStock(DeductStockRequest) returns (DeductStockResponse);
+  // ReleaseStock 幂等回补已核销库存（订单取消/Saga 补偿）
+  rpc ReleaseStock(ReleaseStockRequest) returns (ReleaseStockResponse);
+  // GetStock 查询单商品权威库存快照
+  rpc GetStock(GetStockRequest) returns (GetStockResponse);
+}
