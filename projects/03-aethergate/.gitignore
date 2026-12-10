@@ -1,0 +1,7 @@
+# 编译产物与运行日志
+*.exe
+*.out
+*.log
+bin/
+.pids/
+.env

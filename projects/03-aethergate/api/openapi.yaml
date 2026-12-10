@@ -1,0 +1,318 @@
+openapi: 3.0.3
+info:
+  title: AetherGate — Production LLM Gateway API (Stage 4 / Phase A)
+  version: 0.1.0
+  description: |
+    AetherGate 统一大模型网关 OpenAI 兼容协议与平台控制面接口规范（阶段 A：M3-T3）。
+    - 数据面（`/v1/*`）：完全兼容 OpenAI SDK，支持 SSE 零缓冲流式代理、断连止损、多上游权重路由与首字节前自动 Fallback、Redis Lua RPM/TPM 两阶段限流与异步 MicroUSD 计费。
+    - 控制面（`/api/v1/admin/*`）：多租户配额管理、SHA-256 API Key 生命周期管理、上游健康状态观测与账单审计。
+servers:
+  - url: http://127.0.0.1:8083
+    description: Local AetherGate LLM Gateway Server
+  - url: http://127.0.0.1:8084
+    description: Local Built-in Mock LLM & Embedding Server
+
+components:
+  securitySchemes:
+    TenantAPIKey:
+      type: http
+      scheme: bearer
+      description: 租户 API Key（默认演示 Key：`ag-demo-key-2026`，紧配额测试 Key：`ag-tight-key-2026`）
+    AdminKey:
+      type: apiKey
+      in: header
+      name: X-Admin-Key
+      description: 管理员密钥（本地默认：`ag-admin-2026`）
+
+  schemas:
+    ChatMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [system, user, assistant]
+        content:
+          type: string
+    ChatCompletionRequest:
+      type: object
+      required: [model, messages]
+      properties:
+        model:
+          type: string
+          example: gpt-4o-mini
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+        stream:
+          type: boolean
+          default: false
+        max_tokens:
+          type: integer
+          example: 256
+        temperature:
+          type: number
+          example: 0.7
+    EmbeddingRequest:
+      type: object
+      required: [model, input]
+      properties:
+        model:
+          type: string
+          example: text-embedding-3-small
+        input:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        dimensions:
+          type: integer
+          example: 384
+    TenantQuotaPatch:
+      type: object
+      properties:
+        rpm_limit:
+          type: integer
+          minimum: 0
+        tpm_limit:
+          type: integer
+          minimum: 0
+        is_active:
+          type: boolean
+    UsageSummary:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+        total_requests:
+          type: integer
+        total_prompt_tokens:
+          type: integer
+        total_completion_tokens:
+          type: integer
+        total_tokens:
+          type: integer
+        total_cost_micro_usd:
+          type: integer
+          description: 精确整数百万分之一美元（1 USD = 1,000,000 MicroUSD）
+        total_cost_usd:
+          type: string
+          example: "0.000142"
+        fallback_requests:
+          type: integer
+        canceled_requests:
+          type: integer
+
+paths:
+  /healthz:
+    get:
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Service alive
+  /readyz:
+    get:
+      summary: Readiness probe (checks PostgreSQL & Redis in postgres mode)
+      responses:
+        '200':
+          description: Ready
+        '503':
+          description: Dependency unavailable
+  /metrics:
+    get:
+      summary: Prometheus metrics endpoint
+      responses:
+        '200':
+          description: Prometheus text exposition format
+
+  /v1/models:
+    get:
+      summary: List available logical models
+      security:
+        - TenantAPIKey: []
+      responses:
+        '200':
+          description: Model list
+
+  /v1/chat/completions:
+    post:
+      summary: OpenAI-compatible Chat Completions (SSE Streaming & Non-Streaming)
+      security:
+        - TenantAPIKey: []
+      parameters:
+        - name: X-Mock-Primary-Fail
+          in: header
+          required: false
+          description: 可选实验头：向内置 mock-primary 注入 429/500/503/400 故障，验证自动 Fallback 边界
+          schema:
+            type: integer
+        - name: X-Mock-Primary-TTFT-Ms
+          in: header
+          required: false
+          description: 可选实验头：向内置 mock-primary 注入首字延迟（毫秒），验证 TTFT 超时 Fallback
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatCompletionRequest'
+      responses:
+        '200':
+          description: JSON completion or `text/event-stream` SSE stream
+          headers:
+            X-Request-ID:
+              schema: { type: string }
+            X-AetherGate-Provider:
+              schema: { type: string }
+            X-AetherGate-Fallback:
+              schema: { type: string }
+            X-AetherGate-TTFT-Ms:
+              schema: { type: string }
+            X-RateLimit-Remaining-Requests:
+              schema: { type: integer }
+            X-RateLimit-Remaining-Tokens:
+              schema: { type: integer }
+        '401':
+          description: Invalid or missing API Key
+        '403':
+          description: Tenant or API Key disabled/expired
+        '429':
+          description: RPM or TPM quota exceeded
+
+  /v1/embeddings:
+    post:
+      summary: OpenAI-compatible Embeddings proxy with quota & billing
+      security:
+        - TenantAPIKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmbeddingRequest'
+      responses:
+        '200':
+          description: Embedding vectors
+
+  /v1/usage/summary:
+    get:
+      summary: Query authenticated tenant's billing summary
+      security:
+        - TenantAPIKey: []
+      responses:
+        '200':
+          description: Tenant usage summary
+
+  /v1/usage/records:
+    get:
+      summary: Query authenticated tenant's recent billing records
+      security:
+        - TenantAPIKey: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Usage record list
+
+  /api/v1/admin/tenants:
+    get:
+      summary: List all tenants
+      security:
+        - AdminKey: []
+      responses:
+        '200':
+          description: Tenant list
+    post:
+      summary: Create a new tenant
+      security:
+        - AdminKey: []
+      responses:
+        '201':
+          description: Created tenant
+
+  /api/v1/admin/tenants/{id}/quota:
+    patch:
+      summary: Update tenant RPM/TPM quota or active flag (zero-value safe)
+      security:
+        - AdminKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantQuotaPatch'
+      responses:
+        '200':
+          description: Updated tenant
+
+  /api/v1/admin/api-keys:
+    get:
+      summary: List API keys (prefix only, never plaintext)
+      security:
+        - AdminKey: []
+      responses:
+        '200':
+          description: API key metadata list
+    post:
+      summary: Generate a new API key (plaintext returned once)
+      security:
+        - AdminKey: []
+      responses:
+        '201':
+          description: Newly created key
+
+  /api/v1/admin/api-keys/{id}/status:
+    patch:
+      summary: Enable or disable an API key
+      security:
+        - AdminKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Updated key status
+
+  /api/v1/admin/providers:
+    get:
+      summary: Inspect upstream providers health and cooldown status
+      security:
+        - AdminKey: []
+      responses:
+        '200':
+          description: Provider statuses
+
+  /api/v1/admin/providers/reset-cooldown:
+    post:
+      summary: Clear all upstream cooldown timers immediately
+      security:
+        - AdminKey: []
+      responses:
+        '200':
+          description: Cooldowns cleared
+
+  /api/v1/admin/usage/summary:
+    get:
+      summary: Global or per-tenant usage summary
+      security:
+        - AdminKey: []
+      parameters:
+        - name: tenant_id
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Usage summary
