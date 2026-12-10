@@ -7,7 +7,7 @@
 > - [01a — 消息队列零基础完全精讲：Kafka/Redpanda 架构模型](../03-distributed-arch/01a-mq-concepts-and-redpanda-architecture.md)
 > - [01b — MQ 工程可靠性、消费者幂等性与 `twmb/franz-go` 生产实战](../03-distributed-arch/01b-mq-reliability-idempotency-and-franz-go.md)
 > - [04a — Redis 底层核心原理与生产级缓存架构](../02-backend-engineering/04a-redis-internals-and-caching-patterns.md)  
-> **下一篇**：Stage 4B（上）— `03-llm-gateway-and-streaming-architecture.md`（LLM Gateway 流式背压与 Token 限流计费）  
+> **下一篇**：[03 — LLM Gateway 流式背压代理、多路由降级与 Token 限流计费](./03-llm-gateway-and-streaming-architecture.md)  
 > **配套实验**：[Mini-Lab 1 — GORM 生产 6 大坑现形记、`pgx` 性能基准与 Redis 异步作业队列实战](./labs/lab01-gorm-and-task-queue/README.md)
 
 ---
