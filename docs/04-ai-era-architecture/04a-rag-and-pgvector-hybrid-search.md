@@ -7,7 +7,7 @@
 > - [02 — 轻量级异步作业队列（`asynq` / Redis Streams）与 Kafka/Redpanda 架构选型](./02-task-queue-vs-event-stream.md)
 > - [03c — PostgreSQL 百万级大表索引原理与慢查询调优](../02-backend-engineering/03c-postgresql-indexing-and-slow-query-tuning.md)
 > - [02b — Map、String 与 UTF-8 底层机制](../01-go-internals/02b-map-string-utf8-internals.md)  
-> **下一篇**：Stage 4B（下）— `04b-agent-workflows-and-state-machine.md`（Agent 持久化异步状态机与熔断编排）  
+> **下一篇**：[04b — Agent 异步工作流编排、持久化状态机与预算熔断](./04b-agent-workflows-and-state-machine.md)  
 > **配套实验**：[Mini-Lab 2 — LLM Gateway 流式背压/断连止损/TPM 限流与 `pgvector` RRF 混合检索实战](./labs/lab02-llm-gateway-and-rag/README.md)
 
 ---

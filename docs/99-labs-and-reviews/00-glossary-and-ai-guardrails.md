@@ -4,7 +4,7 @@
 > - ✅ **Stage 0–1（已收录）**：Go 语言内核、内存模型、并发调度、生命周期、测试、GC 与 `pprof` 调优
 > - ✅ **Stage 2（已收录）**：`net/http`/Gin、Clean Architecture、PostgreSQL MVCC/行锁/百万级大表索引、Redis 缓存与安全鉴权
 > - ✅ **Stage 3（已收录）**：Redpanda/Kafka 消息队列、分布式一致性/Outbox、gRPC/Protobuf、高可用容错、OpenTelemetry 可观测性与慢接口 10 分钟排障 SOP
-> - ⏳ **Stage 4（将于 `M3-T2b` 追加）**：GORM vs `sqlc`、LLM Gateway 流控背压、RAG/`pgvector`、Agent 状态机与容量估算
+> - ✅ **Stage 4（已收录）**：GORM vs `sqlc`、异步作业队列 vs 事件流、LLM Gateway 流控背压、RAG/`pgvector` RRF、Agent 持久化状态机与容量估算/AI 治理
 > - ⏳ **全阶段定稿（将于 `M3-T5a` 汇总校验）**
 
 ---
@@ -315,3 +315,90 @@
 | **34** | `metric.WithLabelValues(r.Method, r.URL.Path, userID)` | **Prometheus 高基数爆炸**，百万条时间序列瞬间打爆监控内存 | “`route` 改为静态路由模板（如 `/api/orders/{id}`），严禁把 `user_id`/动态路径放入 Prometheus Label。” |
 | **35** | `ctx, span := tracer.Start(...)` 后缺 `defer span.End()`，或漏配 `SetTextMapPropagator` | Span 泄漏且异常分支无追踪；跨微服务调用 Trace 断成两截串不起来 | “在 `tracer.Start` 下一行立即加 `defer span.End()`；初始化 OTel 时注册 `W3C TraceContext` 传播器并在停机调 `tp.Shutdown`。” |
 | **36** | 业务日志只写 `logger.Info("...")` 没传 `ctx`，导致 `slog` JSON 缺 `trace_id` | 日志与 Jaeger 火焰图彻底割裂，线上排障无法按单次请求串联现场 | “统一使用 `logger.InfoContext(ctx, ...)` / `ErrorContext(ctx, ...)`，并配置 `TraceContextHandler` 自动注入 `trace_id`。” |
+
+---
+
+## 第十部分：Stage 4 核心术语与边界口诀速查表（GORM / 任务队列 / LLM Gateway / RAG / Agent / 架构治理）
+
+### 10.1 GORM 生产级实践与异步作业队列选型
+
+| 术语（中英） | 一句话人话解释 | TS / Python 直觉对照 | 架构师边界口诀 & 关联文档 |
+| :--- | :--- | :--- | :--- |
+| **PO 与 Domain Entity 隔离** | 仓储层专用带 `gorm:` Tag 的持久化对象（PO），与纯净领域结构体显式转换，绝不双向污染 | 避免把 Prisma/SQLAlchemy ORM Model 直接透出到路由和业务层 | 领域层零 `gorm.io/gorm` 依赖；复杂/向量 SQL 遵循 **“80% GORM + 20% 原生 SQL”** [01](../04-ai-era-architecture/01-gorm-in-production-and-orm-vs-sqlc.md) |
+| **GORM 生产 6 大血坑** | `Updates(struct)` 静默丢零值、N+1 查询、漏传 `WithContext`、事务句柄逃逸、`AutoMigrate` 锁表、Hook 黑盒副作用 | 警惕一切 ORM “替你自动干活”的隐式魔法 | 改零值必用 `Select(...).Updates` 或 `map`；禁用生产 `AutoMigrate`（走 `golang-migrate`）；软删除唯一约束改用部分唯一索引 `WHERE deleted_at IS NULL` [01](../04-ai-era-architecture/01-gorm-in-production-and-orm-vs-sqlc.md) |
+| **作业队列 vs 事件流（Task Queue vs Event Stream）** | 作业队列面向**“单消费、延迟定时、按单任务重试与状态追踪”**（`asynq`/Redis Streams）；事件流面向**“多订阅广播、高吞吐重放与局部顺序”**（Redpanda/Kafka） | Celery/BullMQ vs Kafka：锤子与电钻各司其职 | 队列 Redis 严禁 `allkeys-lru`（必配 `noeviction`）；Payload 只传 `doc_id` 不塞大文件；毒丸报错返回 `asynq.SkipRetry` [02](../04-ai-era-architecture/02-task-queue-vs-event-stream.md) |
+| **Redis Streams PEL 与 `XAUTOCLAIM`** | Pending Entries List 记录已派发未 `XACK` 的在途消息；Worker 崩溃后由 `XAUTOCLAIM` 抢救孤儿消息 | 弥补裸 `RPUSH/BLPOP` 弹即丢的致命缺陷 | 必须配 `MAXLEN ~ N` 近似裁剪防内存爆表，且消费逻辑必须幂等 [02](../04-ai-era-architecture/02-task-queue-vs-event-stream.md) |
+
+### 10.2 LLM Gateway 流式背压、企业级 RAG 与 `pgvector` 混合检索
+
+| 术语（中英） | 一句话人话解释 | TS / Python 直觉对照 | 架构师边界口诀 & 关联文档 |
+| :--- | :--- | :--- | :--- |
+| **SSE 流式背压与 `http.ResponseController`** | 上游逐帧吐 `data: {...}\n\n`，网关用 `bufio.Reader` 零缓冲逐行透传并立刻 `Flush()`，配合 `SetWriteDeadline` 防慢客户端撑爆内存 | 前端 `EventSource` 的服务端真相：既要即时吐字，又要防内存积压 | **禁用上游 `http.Client.Timeout`**（改 `ResponseHeaderTimeout`）与默认 `bufio.Scanner`（64KB 截断崩）；必加 `X-Accel-Buffering: no` [03](../04-ai-era-architecture/03-llm-gateway-and-streaming-architecture.md) |
+| **客户端断连止损 & 首字节前 Fallback** | 前端关页面触发 `r.Context().Done()` 瞬间掐断上游 LLM 连接停烧钱；上游 429/5xx 仅允许在**首字节发出前**无感切备用通道 | 服务端把 `AbortController` 穿透到计费上游，守住信用卡底线 | 断连后用 `context.WithoutCancel` 对已吐出 Token 完成本地估算与异步账本记账（整数 `MicroUSD`）；首字节后故障严禁再切通道拼接残句 [03](../04-ai-era-architecture/03-llm-gateway-and-streaming-architecture.md) |
+| **RPM + TPM 两阶段分布式限流** | 请求前用 Redis Lua 原子预扣 RPM 与估算 TPM，流结束后按实际 `usage` 多退少补回补配额 | 传统只按请求数限流防不住“1 次请求塞 10 万 Token”的算力击穿 | 预扣与回补必须原子防负余额，流后回补绝不能用已取消的 `r.Context()` [03](../04-ai-era-architecture/03-llm-gateway-and-streaming-architecture.md) |
+| **Embedding 向量与余弦距离（`<=>`）** | 把语义映射为高维坐标方向，夹角越小语义越相近（`余弦距离 = 1 - 余弦相似度`） | 告别纯关键词字面死匹配，理解同义口语表达 | RAG 离线切片必须按 Go **`[]rune`** 切分防中文腰斩乱码，并注入文档/章节标题与 Overlap 重叠窗口 [04a](../04-ai-era-architecture/04a-rag-and-pgvector-hybrid-search.md) |
+| **`pgvector` HNSW 与 Post-Filtering 饥饿** | 分层跳表图索引实现毫秒级近似最近邻搜索；若小租户占比极低，全局搜 Top-40 再过滤租户会返回 0 条 | 给高维向量建“高铁+地铁+步行”多级导航图 | 建索引操作符类 `vector_cosine_ops` 必须与 `<=>` 严格匹配；多租户查询开启 `hnsw.iterative_scan = relaxed_order` 且双路均锁死 `tenant_id` [04a](../04-ai-era-architecture/04a-rag-and-pgvector-hybrid-search.md) |
+| **RRF（倒数排名融合，Reciprocal Rank Fusion）** | 只用排名倒数 $\sum \frac{w_i}{k + \text{rank}_i}$（默认 $k=60$）融合向量召回与 `tsvector` GIN 全文召回 | 无视两路打分尺度差异，把“精确错误码”与“同义语义”两全其美 | 生产级 RAG 标配单 SQL CTE 混合召回；用户输入转全文查询必用 `plainto_tsquery` 防语法崩溃 [04a](../04-ai-era-architecture/04a-rag-and-pgvector-hybrid-search.md) |
+
+### 10.3 Agent 持久化状态机与 AI 时代架构治理
+
+| 术语（中英） | 一句话人话解释 | TS / Python 直觉对照 | 架构师边界口诀 & 关联文档 |
+| :--- | :--- | :--- | :--- |
+| **Tool Calling & ReAct 循环** | LLM 只输出结构化 JSON 调用意图，由 Go 运行时安检执行工具并将结果作为 `role:"tool"` 观察值喂回循环 | 大模型从未直接调接口！Go 引擎手握 100% 执行权与安全闸门 | 租户/用户身份由运行时注入，**严禁暴露为 LLM 工具参数**（防间接提示词注入）；工具错误作为 Observation 喂回模型尝试降级 [04b](../04-ai-era-architecture/04b-agent-workflows-and-state-machine.md) |
+| **四维硬熔断与 $O(N^2)$ Token 膨胀** | 每步重发全部历史导致累计输入呈二次方暴涨，必须用 `MaxSteps` + `MaxTotalTokens` + 双层超时 + 重复调用签名检测兜底 | 彻底消灭 Python 玩具 `while True` 一夜烧穿数千美元的灾难 | 调 LLM 前后双点核查 Token 预算；工具返回值按 UTF-8 `rune` 边界强制字节截断 [04b](../04-ai-era-architecture/04b-agent-workflows-and-state-machine.md) |
+| **持久化异步状态机与确定性幂等键** | 每步检查点原子落盘 `agent_runs` + `agent_steps`，靠乐观锁 `version` + 租约过期接管断点续跑；写工具必带确定性 `runID:step-N:tool` 幂等键 | 告别同步 `fetch` 504 超时与进程重启丢失进度/重复建单 | 终态落盘用独立短超时 `ctx`；不可逆高危写工具必走 `WAITING_APPROVAL` 人工审批态；能用固定 Workflow 绝不盲目上自主 Agent [04b](../04-ai-era-architecture/04b-agent-workflows-and-state-machine.md) |
+| **Back-of-the-Envelope 容量估算 & 利特尔法则** | 5 分钟把 DAU/文档数/单价换算为 QPS、带宽、HNSW 内存、Token 账单与并发长连接数（$L = \lambda \cdot W$） | 写第一行代码前先算出最先炸掉的是 PG 内存、Token 账单还是连接数 | 1536 维 `float32` 约 `6KB/条` + HNSW `1.8x` 内存膨胀（超预算优先切 `halfvec` 减半）；别忘带宽要 `×8` 转 bps [05](../04-ai-era-architecture/05-architect-mindset-and-ai-code-governance.md) |
+| **ADR 复审触发线 & Spec-Driven AI 治理** | ADR 必须写明放弃的代价与推翻该决策的量化阈值；用“规格红线 → AI 生成 → CI/AST 门禁 → 5 分钟人工审计”闭环治理代码 | 把口头 Review 经验沉淀为 `go/ast` 自动化铁律，杜绝 AI 抽卡式编程 | 拒绝 3 人团队拆微服务（优先同仓 `cmd/server` + `cmd/worker` 进程隔离）；审 PR 必查测试与超时红线是否被 AI 悄悄放水 [05](../04-ai-era-architecture/05-architect-mindset-and-ai-code-governance.md) |
+
+---
+
+## 第十一部分：可直接复制给 AI 的 Go 工程红线约束清单（Stage 4 追加版）
+
+> 编写任何 GORM、Redis 作业队列、LLM Gateway / SSE、`pgvector` RAG 或 Agent 编排 Go 代码时，请把本块追加到 Stage 0–3 红线下方一同喂给 AI（合并全部第 1~18 条即构成完整的全栈 Go 架构师 AI 约束总纲）：
+
+```markdown
+### Go AI Native 后端、GORM、流式代理、RAG 与 Agent 红线（Stage 4 强制约束）
+
+14. **GORM 生产级边界**
+    - 严禁把带 `gorm:` Tag 的 PO 结构体直接透传到 Domain / HTTP Handler 层，必须在 Repository 边界完成 PO <-> Domain Entity 转换；每次查询必带 `db.WithContext(ctx)`，事务内所有语句必须使用回调参数 `tx` 而非外层全局 `db`。
+    - 更新可能包含 `0`/`false`/`""` 零值字段时，严禁直接 `Updates(struct)`，必须使用 `Select(...).Updates(struct)` 或 `map[string]any`。
+    - 严禁在生产代码启动时自动执行 `db.AutoMigrate(...)`（Schema 变更必须走版本化 `golang-migrate` SQL 脚本）；禁止把跨服务调用或发 MQ 藏进 GORM Hook；软删除表的唯一约束必须使用 PostgreSQL 部分唯一索引 `WHERE deleted_at IS NULL`。
+
+15. **异步作业队列（`asynq` / Redis Streams）**
+    - 作业队列专用 Redis 必须配置 `maxmemory-policy noeviction` 与持久化（AOF），严禁与 `allkeys-lru` 缓存混用导致任务被静默淘汰。
+    - 任务 Payload 严禁塞入大文件/原始 PDF 二进制（只传 `doc_id` / 对象存储 Key）；Redis Streams 写入必须附带近似裁剪 `MAXLEN ~ N`。
+    - Worker Handler 必须幂等且严格监听 `ctx.Done()`；明确区分瞬时故障（退避重试）与永久参数/格式毒丸错误（返回 `asynq.SkipRetry` 快速归档）。
+
+16. **LLM Gateway、SSE 流式背压与计费**
+    - 上游流式 `*http.Client` 严禁设置全局短 `Timeout`（必须仅在 `http.Transport` 配置 `ResponseHeaderTimeout` 控制首字等待，整体取消交由 `r.Context()`）；逐行读取 SSE 严禁使用默认 64KB 缓冲的 `bufio.NewScanner`，必须改用 `bufio.Reader`。
+    - SSE 响应必须设置 `Content-Type: text/event-stream`、`Cache-Control: no-cache`、`X-Accel-Buffering: no`，每帧写入后立刻调用 `http.ResponseController.Flush()` 并为单帧写设置写超时（`SetWriteDeadline`）防范慢客户端。
+    - 严禁在首字节发出后再切换备用上游 Provider 拼接残缺回复；客户端断连取消后，Token 回补与异步计费账本写入必须使用 `context.WithoutCancel(ctx)` + 独立短超时，费用一律采用整数微美元（`int64 MicroUSD`）严禁浮点累加。
+
+17. **企业级 RAG 与 `pgvector` 混合检索**
+    - 文档切片严禁在 Go 中按 `len(s)` 字节切分（必腰斩中文 UTF-8 乱码），必须按 `[]rune` 切分、保留 Overlap 重叠窗口并注入文档/章节标题上下文。
+    - `pgvector` HNSW 索引操作符类（如 `vector_cosine_ops`）必须与查询距离符号（`<=>`）100% 匹配；多租户混合检索（向量 + `tsvector` GIN + RRF）必须在**两路 CTE 内同时强制绑定 `WHERE tenant_id = $1`**，并按需开启 `SET LOCAL hnsw.iterative_scan = relaxed_order` 防止小租户召回饥饿；全文查询用户输入必须走参数化 `plainto_tsquery` / `websearch_to_tsquery`，严禁拼 SQL 或裸调 `to_tsquery`。
+
+18. **Agent 持久化状态机与 AI 治理底线**
+    - 长耗时多步 Agent 必须采用“异步提交（`202`）+ PostgreSQL 持久化检查点（`agent_runs` + `agent_steps` + 乐观锁 `version` + `UNIQUE(run_id, step_no)`）+ SSE 进度订阅（非阻塞广播）”，严禁放进同步 HTTP Handler 死等。
+    - Agent 循环必须同时落地四维硬熔断（`MaxSteps`、`MaxTotalTokens` 调前/调后双检、`RunTimeout` + 单工具独立超时、重复工具签名死循环检测）与工具输出 UTF-8 安全字节截断。
+    - 严禁将 `tenant_id`/`user_id` 等安全主体放入给 LLM 的 Tool Schema 参数（防间接提示词注入越权）；写副作用工具必须携带基于 `run_id:step-N:tool` 派生的确定性 `idempotency_key`；任务超时/取消后的终态落库必须使用独立短超时上下文。
+```
+
+---
+
+## 第十二部分：AI 生成 Go 代码 5 分钟闪电审查清单（Stage 4 新增必查 #37 ~ #48）
+
+| # | 代码里看到这个信号（立刻警觉！） | 潜在致命风险 | 你给 AI 的一句精准返工指令 |
+| :--- | :--- | :--- | :--- |
+| **37** | `db.Model(&u).Updates(User{Active: false, Quota: 0})` | **GORM 零值更新静默丢失**，禁用账号/清零配额根本没生效 | “改为 `db.WithContext(ctx).Model(&u).Select(\"active\", \"quota\").Updates(...)` 或使用 `map[string]any`。” |
+| **38** | `db.Transaction(func(tx *gorm.DB) error { db.Create(...) })` | 事务闭包内误用外层 `db` 而非 `tx`，**彻底逃逸出事务无法回滚** | “将事务回调内所有数据库操作统一改为使用 `tx`，并验证回滚单测。” |
+| **39** | 业务启动 `main.go` 里直接写 `db.AutoMigrate(&Model{})` | 线上多副本重启并发改表锁死大表，且无回滚能力 | “删除生产 `AutoMigrate`，改为版本化 `golang-migrate` SQL 迁移脚本。” |
+| **40** | `client := &http.Client{Timeout: 30 * time.Second}` 用来代理 LLM SSE | 长回复超过 30 秒被硬腰斩；或用默认 `bufio.NewScanner` 遇 >64KB 帧直接报错断流 | “移除流式客户端全局 `Timeout`，改为 `Transport.ResponseHeaderTimeout` + `r.Context()` 控制取消，并用 `bufio.Reader` 逐行读取。” |
+| **41** | SSE 代理漏掉 `Flush()` / `X-Accel-Buffering: no`，或流结束后用 `r.Context()` 写计费/回补 Redis | 前端卡成一整坨返回；客户端一断连记账与配额回补就全部失败丢钱 | “补齐 `X-Accel-Buffering: no` 与每帧 `ResponseController.Flush()`；计费与配额回补改用 `context.WithoutCancel(ctx)` + 独立短超时与整数 `MicroUSD`。” |
+| **42** | RAG 切片代码出现 `text[start:end]` 按字节切片中文，或 `fmt.Sprintf` 拼接 `to_tsquery` | 中文直接切出损坏 UTF-8 导致入库报错；用户输入带符号触发 SQL 报错或注入 | “切片器全程基于 `[]rune` 实现并保留 Overlap 与标题；全文检索改用参数化 `plainto_tsquery`。” |
+| **43** | `CREATE INDEX ... USING hnsw (embedding vector_l2_ops)` 却查 `ORDER BY embedding <=> $1` | **操作符类不匹配导致 HNSW 索引彻底失效**，百万切片退化全表扫慢百倍 | “将索引操作符类与查询符号统一对齐为 `vector_cosine_ops` + `<=>`，并在多租户两路 CTE 中同时绑定 `WHERE tenant_id = $1`。” |
+| **44** | Agent 出现 `for { resp := llm.Chat(...); if len(resp.ToolCalls) == 0 { break } }` | **无界 ReAct 死循环**，遇到模型幻觉或超大工具输出一夜烧穿信用卡 | “补齐 `MaxSteps`、`MaxTotalTokens`（调前/调后双检）、`RunTimeout`+单工具超时、连续重复调用签名熔断及工具输出 `truncateUTF8` 截断。” |
+| **45** | Agent Tool Schema 里把 `tenant_id` / `user_id` 设为模型参数 | **间接提示词注入导致跨租户越权数据泄露** | “从 Tool Schema 删除所有身份与租户参数，改为由 Go 运行时从已验签 `AgentRun` 强制注入。” |
+| **46** | Agent 重试写工具时 `idempotencyKey := uuid.NewString()`，或直接同步 HTTP 跑 2 分钟 Agent | 崩溃重试重复创建工单/重复扣款；网关 60s 504 超时且进程重启全丢状态 | “改为异步 `202` + PG 检查点状态机（乐观锁 `version`）+ SSE 进度订阅；写工具幂等键改为确定性 `fmt.Sprintf(\"%s:step-%d:%s\", run.ID, stepNo, tool)`。” |
+| **47** | Agent 超时分支写 `store.UpdateRunStatus(runCtx, run)` | `runCtx` 已取消，数据库拒绝更新导致任务永远僵尸卡在 `RUNNING` 态 | “终态落盘改用 `context.WithTimeout(context.Background(), 3*time.Second)` 独立上下文。” |
+| **48** | PR 里为了“让测试通过”，AI 悄悄删掉了 `-race`/超时断言或在并发测试塞 `time.Sleep` | 掩盖真实并发缺陷与性能退化，留下线上定时炸弹 | “恢复全部边界断言与 `-race` 门禁，改用 Channel/确定性时钟替代 `time.Sleep`，并运行自动化 AST/lint 检查。” |
