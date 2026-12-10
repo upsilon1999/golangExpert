@@ -43,7 +43,7 @@
 
 ## Milestone 3：Stage 4 自学文档 + 项目三 `AetherGate` + 架构师总评题库（详见 `specs/03-stage-4-spec.md`）
 
-- [ ] `M3-T1` Stage 4A：GORM 生产级架构实践与深度对比 ADR（`GORM` vs `pgx+sqlc`）+ 轻量任务队列 vs Kafka 选型对比
+- [x] `M3-T1` Stage 4A：GORM 生产级架构实践与深度对比 ADR（`GORM` vs `pgx+sqlc`）+ 轻量任务队列（`asynq` / Redis Streams）vs Kafka 选型对比 + `lab01-gorm-and-task-queue`
 - [ ] `M3-T2a` Stage 4B（上）：LLM Gateway 流式背压与 Token 限流计费 + 企业级 RAG 与 `pgvector` 混合检索架构
 - [ ] `M3-T2b` Stage 4B（下）：Agent 持久化异步状态机编排 + 架构师容量估算/ADR/AI 代码治理方法论 + 更新术语红线手册
 - [ ] `M3-T3` 项目三 `03-aethergate`（阶段 A）：内置 Mock LLM Server + LLM 统一网关（多路由/Fallback/SSE/TPM 限流/计费）
