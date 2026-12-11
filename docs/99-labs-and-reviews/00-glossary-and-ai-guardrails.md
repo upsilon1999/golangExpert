@@ -19,6 +19,7 @@
 | **Review AI 刚生成的 Go PR（5 分钟抓虫）** | 48 条闪电审查雷达：[#1–#12](#第三部分ai-生成-go-代码-5-分钟闪电审查清单stage-01-必查-12-项) · [#13–#24](#第六部分ai-生成-go-代码-5-分钟闪电审查清单stage-2-新增必查-13--24) · [#25–#36](#第九部分ai-生成-go-代码-5-分钟闪电审查清单stage-3-新增必查-25--36) · [#37–#48](#第十二部分ai-生成-go-代码-5-分钟闪电审查清单stage-4-新增必查-37--48) | [02 — 12 道 AI 代码审计题（上）](./02-ai-generated-go-code-reviews.md) · [02b（下）](./02b-ai-code-reviews-security-distributed-ai.md) |
 | **线上接口变慢、Goroutine/内存暴涨、死锁或 MQ 堆积** | [0.3 线上排障与三大项目高频补充术语](#03-stage-0-与线上排障高频补充术语) + [4.2 PG 大表调优](#42-postgresql-工程化事务并发与百万级大表调优) + [7.3 可观测性与 SOP](#73-高可用容错治理与可观测性三位一体) | [01 — 7 大线上故障排查实验室](./01-troubleshooting-labs.md) · [01a — 百万级大表慢接口深度解剖](./01a-million-row-slow-api-deep-dive.md) |
 | **做技术选型与写 ADR（`sqlc` vs `GORM`、Redis 队列 vs Kafka）** | [第十三部分：三大项目架构与 ADR 决策索引](#第十三部分三大项目架构与-adr-决策索引全仓速查) | [05 — 架构师心法与容量估算](../04-ai-era-architecture/05-architect-mindset-and-ai-code-governance.md) |
+| **真机一键彩排全部容器、百万行 SQL、FlashFlow 与 AetherGate** | [04 — V1.0 全栈真机 Docker 端到端彩排手册](./04-v1-release-e2e-playbook.md) | [`infra/` Docker 操作指南](../../infra/README.md) · [`scripts/verify-all.ps1`](../../scripts/verify-all.ps1) |
 
 ---
 
@@ -484,3 +485,4 @@
 - **[01 — 7 大高仿真线上故障排查实验室](./01-troubleshooting-labs.md)**（含 [01a — 百万级大表慢接口深度解剖](./01a-million-row-slow-api-deep-dive.md) 与全套可运行 Go 复现实验）
 - **[02 — 12 道高仿真 AI 生成 Go 代码审计题（上篇：Case 01–06）](./02-ai-generated-go-code-reviews.md)** · **[02b — 下篇（Case 07–12）](./02b-ai-code-reviews-security-distributed-ai.md)**（配套可运行 [ai-code-review-suite](./labs/ai-code-review-suite/README.md)）
 - **[03 — 资深架构师系统设计综合自测题库与 L1–L4 能力评估表](./03-senior-architect-self-assessment.md)**
+- **[04 — V1.0 全栈真机 Docker 端到端彩排手册（底座 / 百万大表 / FlashFlow / AetherGate / Ollama 切换）](./04-v1-release-e2e-playbook.md)**

@@ -53,9 +53,13 @@
 
 ---
 
-## Milestone 4：V1.0 正式发版收口、全仓回归门禁与端到端彩排（详见 `specs/04-v1-release-polish-spec.md`）
+## Milestone 4：V1.0 正式发版收口、全仓回归门禁与端到端彩排（已完成 — **V1.0 Released**，详见 `specs/04-v1-release-polish-spec.md`）
 
 - [x] `M4-T1` 根入口 `README.md` 全课程学习地图重构 + 根目录 `.gitignore`（清理残留 `.exe`）+ `docs/design/` 过时状态标注同步
 - [x] `M4-T2` 全仓 21 个 Go 模块一键回归脚本（`scripts/verify-all.ps1`）+ GitHub Actions CI 质量门禁（`.github/workflows/ci.yml`）+ 全仓模块实际回归验证
 - [x] `M4-T3` 项目三 `AetherGate` Grafana 专属仪表盘预置（`infra/grafana/provisioning/dashboards/json/aethergate-ai-gateway.json`）+ 真实指标对齐核验
-- [ ] `M4-T4` V1.0 全栈真机 Docker 端到端彩排手册（`docs/99-labs-and-reviews/04-v1-release-e2e-playbook.md`）+ 全仓 V1.0 终审收口
+- [x] `M4-T4` V1.0 全栈真机 Docker 端到端彩排手册（`docs/99-labs-and-reviews/04-v1-release-e2e-playbook.md`）+ 全仓 V1.0 终审收口
+
+---
+
+> **🎉 V1.0 Released**：Milestone 0 ~ Milestone 4 全部任务已完成并通过三阶段初学者严格自检与全仓 21 模块 / 0 断链回归验收。可直接从 [`README.md`](./README.md) 开启学习，或按 [`docs/99-labs-and-reviews/04-v1-release-e2e-playbook.md`](./docs/99-labs-and-reviews/04-v1-release-e2e-playbook.md) 进行全栈真机端到端彩排。

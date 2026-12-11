@@ -6,6 +6,7 @@
 > - [00 — 全阶段架构术语速查表 & 18 条 AI 红线约束手册（V1.0）](./00-glossary-and-ai-guardrails.md)
 > - [01 — 7 大高仿真线上故障排查实验室](./01-troubleshooting-labs.md) · [01a — 百万级大表慢接口深度解剖](./01a-million-row-slow-api-deep-dive.md)
 > - [02 — 12 道 AI 生成 Go 代码审计题（上）](./02-ai-generated-go-code-reviews.md) · [02b — 下篇](./02b-ai-code-reviews-security-distributed-ai.md)
+> - [04 — V1.0 全栈真机 Docker 端到端彩排手册](./04-v1-release-e2e-playbook.md)
 > - [05 — 架构师心法、容量估算与 AI 代码治理](../04-ai-era-architecture/05-architect-mindset-and-ai-code-governance.md)
 
 ---
@@ -471,7 +472,8 @@ go run ./cmd/audit --case=all
 
 > **AI 可以用 10 秒钟生成 500 行看起来优雅无比的 Go 代码，但只有真正理解内存、并发、锁、索引、一致性、成本与故障排障的人类架构师，才能决定这 500 行代码上线后是稳定印钞机，还是半夜三点的 P0 灾难。**
 
-随时把以下三份随身武器加入你的收藏夹：
+随时把以下四份随身武器加入你的收藏夹：
 - [00 — 全阶段架构术语速查表 & 18 条 AI 红线约束手册（V1.0）](./00-glossary-and-ai-guardrails.md)
 - [01 — 7 大高仿真线上故障排查实验室](./01-troubleshooting-labs.md)
 - [02 / 02b — 12 道高仿真 AI 生成 Go 代码审计题库](./02-ai-generated-go-code-reviews.md)
+- [04 — V1.0 全栈真机 Docker 端到端彩排手册（一页式实操验收）](./04-v1-release-e2e-playbook.md)

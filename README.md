@@ -10,7 +10,7 @@
 - **太浅**：从 `for` 循环讲到写一个增删改查 Demo，学完依然不懂并发、不懂事务、不懂高可用，代码一上线就泄漏、死锁、超卖。
 - **太跳**：一上来就堆砌 K8s 和十几个微服务，没有前置铺垫，前端转全栈的同学根本看不懂“为什么要这么拆”。
 
-`golangExpert` 采用 **TS/Python 心智迁移 + 底层原理图解 + 演进式真实项目 + 故障排查实验室 + AI 代码审计** 五位一体路线，全仓包含 **37 篇主线自学教材 + 6 篇综合排障/审计/自测专著 + 17 个配套可运行实验/验证套件 + 3 个工业级递进项目（共 21 个独立 Go 模块） + 本机 Docker 基础设施底座**，让你在 **本机 Windows + Docker（32GB 内存友好）** 环境中，不靠到处零散搜索，就能独立跑通工业级后端与 AI 基础设施架构。
+`golangExpert` 采用 **TS/Python 心智迁移 + 底层原理图解 + 演进式真实项目 + 故障排查实验室 + AI 代码审计** 五位一体路线，全仓包含 **37 篇主线自学教材 + 7 篇综合排障/审计/自测/彩排专著 + 17 个配套可运行实验/验证套件 + 3 个工业级递进项目（共 21 个独立 Go 模块） + 本机 Docker 基础设施底座**，让你在 **本机 Windows + Docker（32GB 内存友好）** 环境中，不靠到处零散搜索，就能独立跑通工业级后端与 AI 基础设施架构。
 
 > **第一次打开本仓库？按这 3 步立刻开跑**：
 > 1. 先运行下方 **30 秒快速上手检查**，确认 Go 环境可跑通首个实验；
@@ -213,6 +213,7 @@ flowchart TD
 | [01 — 7 大高仿真线上故障排查实验室](./docs/99-labs-and-reviews/01-troubleshooting-labs.md)<br/>[01a — 百万级大表慢接口深度解剖专项](./docs/99-labs-and-reviews/01a-million-row-slow-api-deep-dive.md) | [troubleshooting-suite 可运行验证套件](./docs/99-labs-and-reviews/labs/troubleshooting-suite/README.md) | **每学完一个 Stage 后立刻演练对应故障**（Goroutine 泄漏、连接池枯竭、百万行慢 SQL、死锁、缓存雪崩、MQ 重复消费、SSE 断连泄漏） |
 | [02 — AI 生成 Go 代码审计题（上：并发/内存/数据库）](./docs/99-labs-and-reviews/02-ai-generated-go-code-reviews.md)<br/>[02b — AI 生成 Go 代码审计题（下：安全/分布式/AI 网关）](./docs/99-labs-and-reviews/02b-ai-code-reviews-security-distributed-ai.md) | [ai-code-review-suite 零依赖验证套件](./docs/99-labs-and-reviews/labs/ai-code-review-suite/README.md) | **Stage 2 / Stage 4 后重点刷题**：12 道“看似干净能跑、上线必炸”的 AI 代码审题与 `-race` 复现验证 |
 | [03 — 资深架构师系统设计综合自测题库（L1–L4 评估）](./docs/99-labs-and-reviews/03-senior-architect-self-assessment.md) | — | **全课程结业自检**：6 道架构师级系统设计大题 + L1–L4 能力雷达自评矩阵 |
+| [04 — V1.0 全栈真机 Docker 端到端彩排手册](./docs/99-labs-and-reviews/04-v1-release-e2e-playbook.md) | [`infra/scripts/verify-infra.ps1`](./infra/scripts/verify-infra.ps1) · [`scripts/verify-all.ps1`](./scripts/verify-all.ps1) | **V1.0 终极真机演练**：一页串联 8 容器健康检查、百万行 SQL 千倍加速、`FlashFlow` V1→V2 同机压测对比、`AetherGate` 全链路 + Grafana 大屏与本地 Ollama/OpenAI 零代码切换 |
 
 ---
 
@@ -222,7 +223,7 @@ flowchart TD
 | :--- | :---: | :---: | :--- | :--- |
 | [**`01-gopulse`**](./projects/01-gopulse/README.md)<br/>高并发压测与巡检引擎 | Stage 1 | `6060` (可选 pprof) | 纯 Go 标准库（零数据库） | Worker Pool、Channel 流水线、Context 取消、`sync.Pool`、`-race` 竞态排查、`pprof` 调优 |
 | [**`02-flashflow`**](./projects/02-flashflow/README.md)<br/>演进式秒杀与订单系统 | Stage 2–3 | V1: `8081`<br/>V2: `8082` / gRPC `9091` | Gin + `pgx/v5 + sqlc` + PostgreSQL + Redis + **Redpanda (Kafka)** + gRPC + OTel/Prom/Grafana/Jaeger | **先写 V1 单体再压垮它**，再演进到 V2：Redis+Lua 防超卖、MQ 削峰、Outbox 最终一致性、限流熔断与全链路观测 |
-| [**`03-aethergate`**](./projects/03-aethergate/README.md)<br/>AI 网关 + RAG + Agent 后端 | Stage 4 | API: `8083`<br/>MockLLM: `8084` | Gin + **GORM** + `pgvector` + Redis + 轻量异步队列 + OpenAI 协议兼容 + 内置 Mock LLM | 多模型路由与 Fallback、SSE 流式透传与断连止损、TPM/RPM 限流计费、向量+全文混合检索、长任务状态机 |
+| [**`03-aethergate`**](./projects/03-aethergate/README.md)<br/>AI 网关 + RAG + Agent 后端 | Stage 4 | API: `8083`<br/>MockLLM: `8084`<br/>Worker: `8086` | Gin + **GORM** + `pgvector` + Redis + 轻量异步队列 + OpenAI 协议兼容 + 内置 Mock LLM | 多模型路由与 Fallback、SSE 流式透传与断连止损、TPM/RPM 限流计费、向量+全文混合检索、长任务状态机 |
 
 ---
 
