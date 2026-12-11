@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golangExpert/aethergate/internal/agent"
 	"github.com/golangExpert/aethergate/internal/domain"
 	"github.com/golangExpert/aethergate/internal/gateway"
+	"github.com/golangExpert/aethergate/internal/rag"
 	"github.com/golangExpert/aethergate/internal/telemetry"
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -18,14 +20,17 @@ import (
 
 // RouterDeps 聚合装配 Gin 路由器所需的全部依赖（显式手动依赖注入）。
 type RouterDeps struct {
-	TenantRepo domain.TenantRepository
-	UsageRepo  domain.UsageRepository
-	Engine     *gateway.Engine
-	Metrics    *telemetry.Metrics
-	Logger     *slog.Logger
-	AdminKey   string
-	StoreMode  string
-	ReadyCheck func(ctx context.Context) error
+	TenantRepo  domain.TenantRepository
+	UsageRepo   domain.UsageRepository
+	Engine      *gateway.Engine
+	RAGService  *rag.Service
+	AgentEngine *agent.Engine
+	TaskQueue   domain.TaskQueue
+	Metrics     *telemetry.Metrics
+	Logger      *slog.Logger
+	AdminKey    string
+	StoreMode   string
+	ReadyCheck  func(ctx context.Context) error
 }
 
 // NewRouter 创建生产级 Gin 引擎（禁用默认彩色 Logger，统一接入 slog + Prometheus + OTel）。
@@ -89,6 +94,26 @@ func NewRouter(deps RouterDeps) *gin.Engine {
 
 		admin.GET("/usage", adminH.ListUsage)
 		admin.GET("/usage/summary", adminH.UsageSummary)
+	}
+
+	// 4. 阶段 B：企业级 RAG 知识库 + Agent 异步工作流数据面（租户 API Key 强隔离）
+	if deps.RAGService != nil && deps.AgentEngine != nil {
+		raH := NewRAGAgentHandler(deps.RAGService, deps.AgentEngine, deps.TaskQueue)
+		apiV1 := r.Group("/api/v1", APIKeyAuth(deps.TenantRepo))
+		{
+			apiV1.POST("/rag/documents", raH.UploadDocument)
+			apiV1.GET("/rag/documents", raH.ListDocuments)
+			apiV1.GET("/rag/documents/:id", raH.GetDocument)
+			apiV1.POST("/rag/search", raH.HybridSearch)
+
+			apiV1.POST("/agent/runs", raH.SubmitRun)
+			apiV1.GET("/agent/runs", raH.ListRuns)
+			apiV1.GET("/agent/runs/:id", raH.GetRun)
+			apiV1.POST("/agent/runs/:id/cancel", raH.CancelRun)
+			apiV1.GET("/agent/runs/:id/events", raH.StreamRunEvents)
+			apiV1.GET("/agent/tickets", raH.ListTickets)
+		}
+		admin.GET("/queue/stats", raH.QueueStats)
 	}
 
 	return r

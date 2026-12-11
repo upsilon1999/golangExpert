@@ -21,6 +21,15 @@ type Metrics struct {
 	BillingQueueDepth   prometheus.Gauge
 	BillingFlushedTotal prometheus.Counter
 	BillingDroppedTotal prometheus.Counter
+
+	// 阶段 B（RAG + Agent + 异步队列）业务可观测指标
+	RAGIngestTotal       *prometheus.CounterVec
+	RAGChunksCreated     prometheus.Counter
+	RAGSearchDuration    prometheus.Histogram
+	AgentRunsTotal       *prometheus.CounterVec
+	AgentStepsTotal      *prometheus.CounterVec
+	AgentToolDuration    *prometheus.HistogramVec
+	WorkerTasksProcessed *prometheus.CounterVec
 }
 
 func NewMetrics() *Metrics {
@@ -89,6 +98,43 @@ func NewMetrics() *Metrics {
 			Name: "aethergate_billing_dropped_records_total",
 			Help: "Total billing records dropped due to full queue (P0 alert metric).",
 		}),
+
+		RAGIngestTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "aethergate_rag_ingest_total",
+			Help: "Total RAG document ingestion jobs by final status (ready/failed).",
+		}, []string{"status"}),
+
+		RAGChunksCreated: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "aethergate_rag_chunks_created_total",
+			Help: "Total RAG document chunks embedded and persisted.",
+		}),
+
+		RAGSearchDuration: prometheus.NewHistogram(prometheus.HistogramOpts{
+			Name:    "aethergate_rag_hybrid_search_duration_seconds",
+			Help:    "Latency distribution of pgvector + full-text RRF hybrid search.",
+			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5},
+		}),
+
+		AgentRunsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "aethergate_agent_runs_total",
+			Help: "Total Agent asynchronous runs by terminal status (COMPLETED/FAILED/TIMEOUT/CANCELLED).",
+		}, []string{"status"}),
+
+		AgentStepsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "aethergate_agent_steps_total",
+			Help: "Total Agent state machine steps executed by step_type.",
+		}, []string{"step_type"}),
+
+		AgentToolDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "aethergate_agent_tool_duration_seconds",
+			Help:    "Latency distribution of Agent tool executions by tool name.",
+			Buckets: []float64{0.005, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 3, 10},
+		}, []string{"tool"}),
+
+		WorkerTasksProcessed: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "aethergate_worker_tasks_total",
+			Help: "Total async queue tasks processed by task type and outcome (ok/retry/dlq).",
+		}, []string{"type", "outcome"}),
 	}
 
 	reg.MustRegister(
@@ -104,6 +150,13 @@ func NewMetrics() *Metrics {
 		m.BillingQueueDepth,
 		m.BillingFlushedTotal,
 		m.BillingDroppedTotal,
+		m.RAGIngestTotal,
+		m.RAGChunksCreated,
+		m.RAGSearchDuration,
+		m.AgentRunsTotal,
+		m.AgentStepsTotal,
+		m.AgentToolDuration,
+		m.WorkerTasksProcessed,
 	)
 
 	return m

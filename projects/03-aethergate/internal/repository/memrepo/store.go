@@ -25,6 +25,8 @@ type Store struct {
 	usageRecords []domain.UsageRecord
 	seenReqID    map[string]struct{}
 	nextUsageID  int64
+
+	phaseB *ragAgentState
 }
 
 var (

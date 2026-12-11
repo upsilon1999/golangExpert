@@ -1,11 +1,13 @@
 openapi: 3.0.3
 info:
-  title: AetherGate — Production LLM Gateway API (Stage 4 / Phase A)
-  version: 0.1.0
+  title: AetherGate — Production LLM Gateway, RAG & Agent API (Stage 4 / Phase A + B)
+  version: 0.2.0
   description: |
-    AetherGate 统一大模型网关 OpenAI 兼容协议与平台控制面接口规范（阶段 A：M3-T3）。
-    - 数据面（`/v1/*`）：完全兼容 OpenAI SDK，支持 SSE 零缓冲流式代理、断连止损、多上游权重路由与首字节前自动 Fallback、Redis Lua RPM/TPM 两阶段限流与异步 MicroUSD 计费。
-    - 控制面（`/api/v1/admin/*`）：多租户配额管理、SHA-256 API Key 生命周期管理、上游健康状态观测与账单审计。
+    AetherGate 统一 AI 网关、企业级 RAG 混合检索与 Agent 异步工作流完整接口规范（阶段 A + 阶段 B）。
+    - OpenAI 数据面（`/v1/*`）：兼容 OpenAI SDK，支持 SSE 零缓冲流式代理、断连止损、多上游权重路由与首字节前自动 Fallback、Redis Lua RPM/TPM 两阶段限流与异步 MicroUSD 计费。
+    - 企业级 RAG 数据面（`/api/v1/rag/*`）：租户强隔离文档上传（异步入队秒回 202）、Markdown 切片与 `pgvector` + `tsvector` RRF 混合检索。
+    - Agent 异步工作流数据面（`/api/v1/agent/*`）：持久化异步状态机提交（202）、步进检查点查询、协作式取消与支持 `Last-Event-ID` 断点续订的实时 SSE 进度流。
+    - 平台控制面（`/api/v1/admin/*`）：多租户配额管理、SHA-256 API Key 生命周期管理、上游健康状态观测、异步队列深度与账单审计。
 servers:
   - url: http://127.0.0.1:8083
     description: Local AetherGate LLM Gateway Server
@@ -316,3 +318,161 @@ paths:
       responses:
         '200':
           description: Usage summary
+
+  /api/v1/admin/queue/stats:
+    get:
+      summary: Inspect async task queue depths (critical/default/low), PEL inflight count, and DLQ depth
+      security:
+        - AdminKey: []
+      responses:
+        '200':
+          description: Queue stats snapshot
+
+  /api/v1/rag/documents:
+    get:
+      summary: List knowledge base documents for current tenant
+      security:
+        - TenantAPIKey: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 30 }
+      responses:
+        '200':
+          description: Tenant document metadata list
+    post:
+      summary: Upload a Markdown/text document for async chunking and pgvector embedding
+      security:
+        - TenantAPIKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, content]
+              properties:
+                title: { type: string }
+                source: { type: string, default: upload }
+                content: { type: string }
+      responses:
+        '202':
+          description: Accepted and queued for async RAG ingestion
+        '200':
+          description: Deduplicated existing READY document returned idempotently
+
+  /api/v1/rag/documents/{id}:
+    get:
+      summary: Get document detail and async ingestion status (PENDING/PROCESSING/READY/FAILED)
+      security:
+        - TenantAPIKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Document detail
+
+  /api/v1/rag/search:
+    post:
+      summary: Execute tenant-scoped pgvector + full-text RRF hybrid search
+      security:
+        - TenantAPIKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string }
+                top_k: { type: integer, default: 5, maximum: 20 }
+      responses:
+        '200':
+          description: Ranked hybrid search hits with vector_rank, fulltext_rank, and rrf_score
+
+  /api/v1/agent/runs:
+    get:
+      summary: List async Agent runs for current tenant
+      security:
+        - TenantAPIKey: []
+      responses:
+        '200':
+          description: Agent runs list
+    post:
+      summary: Submit an async durable Agent workflow run
+      security:
+        - TenantAPIKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goal]
+              properties:
+                goal: { type: string }
+                model: { type: string, default: gpt-4o-mini }
+                max_steps: { type: integer, default: 6, maximum: 20 }
+                max_total_tokens: { type: integer, default: 16000 }
+                timeout_sec: { type: integer, default: 120 }
+      responses:
+        '202':
+          description: Accepted and queued on critical priority queue
+
+  /api/v1/agent/runs/{id}:
+    get:
+      summary: Get Agent run state and all persisted step checkpoints
+      security:
+        - TenantAPIKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Agent run snapshot and steps
+
+  /api/v1/agent/runs/{id}/cancel:
+    post:
+      summary: Request cooperative cancellation of a pending or running Agent run
+      security:
+        - TenantAPIKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Cancellation recorded
+
+  /api/v1/agent/runs/{id}/events:
+    get:
+      summary: Subscribe to real-time Agent step progress over Server-Sent Events (supports Last-Event-ID replay)
+      security:
+        - TenantAPIKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: after_step
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        '200':
+          description: text/event-stream emitting status, step, and done events
+
+  /api/v1/agent/tickets:
+    get:
+      summary: List idempotent support tickets created by Agent runs for current tenant
+      security:
+        - TenantAPIKey: []
+      responses:
+        '200':
+          description: Support tickets list

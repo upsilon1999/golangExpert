@@ -282,6 +282,9 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request, c
 	lastUserPrompt := ""
 	for _, m := range req.Messages {
 		promptTokens += domain.EstimateTokens(m.Content)
+		for _, tc := range m.ToolCalls {
+			promptTokens += domain.EstimateTokens(tc.Function.Name + tc.Function.Arguments)
+		}
 		if m.Role == "user" {
 			lastUserPrompt = m.Content
 		}
@@ -290,14 +293,48 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request, c
 		promptTokens = 4
 	}
 
+	chatID := fmt.Sprintf("chatcmpl-mock-%s-%d", channel, s.seq.Add(1))
+	created := time.Now().Unix()
+
+	// 若请求携带了 OpenAI Tools 定义（Agent ReAct 工具调用模式），走确定性 Tool Calling 模拟器：
+	// 零外部付费 API Key 即可完整验证“模型意图 → Go 工具安检执行 → Observation 回传 → 溯源回答”全闭环！
+	if len(req.Tools) > 0 && !req.Stream {
+		msg, finishReason := s.simulateToolCallingTurn(r, channel, req, lastUserPrompt)
+		compText := msg.Content
+		for _, tc := range msg.ToolCalls {
+			compText += tc.Function.Name + tc.Function.Arguments
+		}
+		completionTokens := domain.EstimateTokens(compText)
+		if completionTokens < 8 {
+			completionTokens = 8
+		}
+		writeJSON(w, http.StatusOK, domain.ChatCompletionResponse{
+			ID:      chatID,
+			Object:  "chat.completion",
+			Created: created,
+			Model:   req.Model,
+			Choices: []domain.ChatCompletionChoice{
+				{
+					Index:        0,
+					Message:      msg,
+					FinishReason: finishReason,
+				},
+			},
+			Usage: &domain.Usage{
+				PromptTokens:     promptTokens,
+				CompletionTokens: completionTokens,
+				TotalTokens:      promptTokens + completionTokens,
+			},
+		})
+		return
+	}
+
 	chunks := buildMockReplyChunks(channel, req.Model, lastUserPrompt, parseIntHeader(r, "X-Mock-Chunk-Count"), parseIntHeader(r, "X-Mock-Chunk-Bytes"))
 	fullReply := strings.Join(chunks, "")
 	completionTokens := domain.EstimateTokens(fullReply)
 	if req.MaxTokens > 0 && completionTokens > req.MaxTokens {
 		completionTokens = req.MaxTokens
 	}
-	chatID := fmt.Sprintf("chatcmpl-mock-%s-%d", channel, s.seq.Add(1))
-	created := time.Now().Unix()
 
 	if !req.Stream {
 		writeJSON(w, http.StatusOK, domain.ChatCompletionResponse{
@@ -597,4 +634,234 @@ func writeOpenAIError(w http.ResponseWriter, status int, errType, message string
 			"code":    status,
 		},
 	})
+}
+
+// simulateToolCallingTurn 模拟遵循 OpenAI Function/Tool Calling 协议的 ReAct 智能体大脑：
+//   - 若 Prompt 包含 [MOCK_FORCE_LOOP] 或请求头 X-Mock-Force-Loop=true，则持续输出相同工具调用以测试死循环熔断；
+//   - 第 1 步优先调用 search_knowledge_base 检索租户知识库；
+//   - 若用户目标包含算术表达式 / 费用计算，进一步调用 calculator；
+//   - 若用户目标要求查询用量/账单，调用 get_tenant_usage；
+//   - 若用户目标要求创建工单，调用 create_support_ticket；
+//   - 拿到所有所需工具的 Observation 后，综合工具返回内容生成带出处引用的最终回复。
+func (s *Server) simulateToolCallingTurn(
+	r *http.Request,
+	channel string,
+	req domain.ChatCompletionRequest,
+	userGoal string,
+) (domain.ChatMessage, string) {
+	available := make(map[string]bool, len(req.Tools))
+	for _, t := range req.Tools {
+		available[t.Function.Name] = true
+	}
+
+	calledTools := make(map[string]int)
+	var observations []struct {
+		ToolName string
+		Content  string
+	}
+	callNameByID := make(map[string]string)
+
+	for _, m := range req.Messages {
+		if m.Role == "assistant" {
+			for _, tc := range m.ToolCalls {
+				calledTools[tc.Function.Name]++
+				callNameByID[tc.ID] = tc.Function.Name
+			}
+		}
+		if m.Role == "tool" {
+			name := m.Name
+			if name == "" {
+				name = callNameByID[m.ToolCallID]
+			}
+			observations = append(observations, struct {
+				ToolName string
+				Content  string
+			}{ToolName: name, Content: m.Content})
+		}
+	}
+
+	lowerGoal := strings.ToLower(userGoal)
+	seqID := s.seq.Add(1)
+
+	// 场景 A：刻意构造重复调用，专用于自动化验证 Agent 的“连续相同工具调用死循环熔断”
+	if strings.Contains(userGoal, "[MOCK_FORCE_LOOP]") || strings.EqualFold(r.Header.Get("X-Mock-Force-Loop"), "true") {
+		if available["search_knowledge_base"] {
+			argsJSON, _ := json.Marshal(map[string]any{
+				"query": "loop_probe_constant_query",
+				"top_k": 2,
+			})
+			return domain.ChatMessage{
+				Role:    "assistant",
+				Content: "再次尝试使用相同参数检索知识库（模拟失控死循环）。",
+				ToolCalls: []domain.ToolCall{
+					{
+						ID:   fmt.Sprintf("call_loop_%d", seqID),
+						Type: "function",
+						Function: domain.ToolCallFunction{
+							Name:      "search_knowledge_base",
+							Arguments: string(argsJSON),
+						},
+					},
+				},
+			}, "tool_calls"
+		}
+	}
+
+	// 场景 B：第一步检索企业知识库（除纯算术题外默认查知识库）
+	needKB := available["search_knowledge_base"] && !strings.Contains(userGoal, "[NO_KB]")
+	if needKB && calledTools["search_knowledge_base"] == 0 {
+		argsJSON, _ := json.Marshal(map[string]any{
+			"query": userGoal,
+			"top_k": 3,
+		})
+		return domain.ChatMessage{
+			Role:    "assistant",
+			Content: "先调用企业级 RAG 混合检索引擎，从当前租户知识库中召回权威文档片段。",
+			ToolCalls: []domain.ToolCall{
+				{
+					ID:   fmt.Sprintf("call_kb_%d", seqID),
+					Type: "function",
+					Function: domain.ToolCallFunction{
+						Name:      "search_knowledge_base",
+						Arguments: string(argsJSON),
+					},
+				},
+			},
+		}, "tool_calls"
+	}
+
+	// 场景 C：如果目标包含算术表达式或计算意图，调用 calculator 工具
+	if available["calculator"] && calledTools["calculator"] == 0 {
+		if expr := extractArithmeticExpression(userGoal); expr != "" {
+			argsJSON, _ := json.Marshal(map[string]any{"expression": expr})
+			return domain.ChatMessage{
+				Role:    "assistant",
+				Content: fmt.Sprintf("检测到需要精确数值计算，调用安全计算器工具求值：%s", expr),
+				ToolCalls: []domain.ToolCall{
+					{
+						ID:   fmt.Sprintf("call_calc_%d", seqID),
+						Type: "function",
+						Function: domain.ToolCallFunction{
+							Name:      "calculator",
+							Arguments: string(argsJSON),
+						},
+					},
+				},
+			}, "tool_calls"
+		}
+	}
+
+	// 场景 D：如果目标询问用量/账单，调用 get_tenant_usage 工具
+	if available["get_tenant_usage"] && calledTools["get_tenant_usage"] == 0 &&
+		(strings.Contains(userGoal, "用量") || strings.Contains(userGoal, "账单") || strings.Contains(lowerGoal, "usage")) {
+		return domain.ChatMessage{
+			Role:    "assistant",
+			Content: "查询当前租户实时 Token 消耗与 MicroUSD 账单汇总。",
+			ToolCalls: []domain.ToolCall{
+				{
+					ID:   fmt.Sprintf("call_usage_%d", seqID),
+					Type: "function",
+					Function: domain.ToolCallFunction{
+						Name:      "get_tenant_usage",
+						Arguments: `{}`,
+					},
+				},
+			},
+		}, "tool_calls"
+	}
+
+	// 场景 E：如果目标要求建工单，调用 create_support_ticket（测试确定性幂等键）
+	if available["create_support_ticket"] && calledTools["create_support_ticket"] == 0 &&
+		(strings.Contains(userGoal, "工单") || strings.Contains(lowerGoal, "ticket")) {
+		title := userGoal
+		if rs := []rune(title); len(rs) > 48 {
+			title = string(rs[:48])
+		}
+		argsJSON, _ := json.Marshal(map[string]any{
+			"title":       "Agent Auto Ticket: " + title,
+			"severity":    "high",
+			"description": "Created autonomously by AetherGate Agent based on user goal: " + userGoal,
+		})
+		return domain.ChatMessage{
+			Role:    "assistant",
+			Content: "根据用户要求，调用幂等工单工具创建处理单。",
+			ToolCalls: []domain.ToolCall{
+				{
+					ID:   fmt.Sprintf("call_ticket_%d", seqID),
+					Type: "function",
+					Function: domain.ToolCallFunction{
+						Name:      "create_support_ticket",
+						Arguments: string(argsJSON),
+					},
+				},
+			},
+		}, "tool_calls"
+	}
+
+	// 最终收敛步：汇总全部工具返回的 Observation，输出可溯源的最终回答
+	var b strings.Builder
+	fmt.Fprintf(&b, "【AetherGate Agent 总结（%s/%s）】\n", channel, req.Model)
+	fmt.Fprintf(&b, "针对你的问题“%s”，已完成 %d 次工具调用并汇总核实结果：\n", userGoal, len(observations))
+	for i, obs := range observations {
+		snippet := strings.TrimSpace(obs.Content)
+		if rs := []rune(snippet); len(rs) > 360 {
+			snippet = string(rs[:360]) + "..."
+		}
+		fmt.Fprintf(&b, "\n%d) 工具 `%s` 返回依据：\n%s\n", i+1, obs.ToolName, snippet)
+	}
+	if len(observations) == 0 {
+		b.WriteString("\n当前无需外部工具调用，已直接完成推理回复。")
+	}
+	return domain.ChatMessage{
+		Role:    "assistant",
+		Content: b.String(),
+	}, "stop"
+}
+
+// extractArithmeticExpression 从用户输入中安全提取首个包含运算符的算术表达式片段（如 "(120 + 80) * 15"）。
+func extractArithmeticExpression(text string) string {
+	var best string
+	var cur strings.Builder
+	flush := func() {
+		cand := strings.TrimSpace(cur.String())
+		cur.Reset()
+		if cand == "" {
+			return
+		}
+		hasDigit := false
+		hasOp := false
+		for _, ch := range cand {
+			if ch >= '0' && ch <= '9' {
+				hasDigit = true
+			}
+			if ch == '+' || ch == '-' || ch == '*' || ch == '/' {
+				hasOp = true
+			}
+		}
+		// 过滤掉诸如 "ERR-4092" 或纯日期，仅保留两侧均含数字的真实算术式
+		if hasDigit && hasOp && len(cand) > len(best) {
+			trimmed := strings.Trim(cand, " +-*/.")
+			if strings.ContainsAny(trimmed, "+-*/") {
+				best = trimmed
+			}
+		}
+	}
+
+	for _, ch := range text {
+		if (ch >= '0' && ch <= '9') || ch == '.' || ch == '+' || ch == '-' || ch == '*' || ch == '/' || ch == '(' || ch == ')' || ch == ' ' {
+			cur.WriteRune(ch)
+		} else {
+			flush()
+		}
+	}
+	flush()
+
+	// 排除孤立单个短横线连接编号（如 "2026-04-01" 中的纯减号长串如果没明确要求计算则忽略）
+	if best != "" && !strings.ContainsAny(best, "+*/") {
+		lower := strings.ToLower(text)
+		if !strings.Contains(text, "计算") && !strings.Contains(text, "算") && !strings.Contains(lower, "calc") && !strings.Contains(lower, "minus") {
+			return ""
+		}
+	}
+	return best
 }

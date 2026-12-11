@@ -24,10 +24,13 @@ type ServerConfig struct {
 	AdminKey         string
 	DefaultMaxTokens int
 	ChunkIdleTimeout time.Duration
-	BillingBufSize   int
-	BillingBatchSize int
-	BillingFlushInt  time.Duration
-	Providers        []domain.ProviderConfig
+	BillingBufSize    int
+	BillingBatchSize  int
+	BillingFlushInt   time.Duration
+	EmbeddingModel    string
+	WorkerAddr        string
+	WorkerConcurrency int
+	Providers         []domain.ProviderConfig
 }
 
 // providerJSONDTO 用于从环境变量 AETHERGATE_PROVIDERS_JSON 反序列化自定义多路由配置。
@@ -59,9 +62,12 @@ func LoadServerConfig() (ServerConfig, error) {
 		AdminKey:         envOr("AETHERGATE_ADMIN_KEY", "ag-admin-2026"),
 		DefaultMaxTokens: envIntOr("AETHERGATE_DEFAULT_MAX_TOKENS", 256),
 		ChunkIdleTimeout: time.Duration(envIntOr("AETHERGATE_CHUNK_IDLE_SEC", 15)) * time.Second,
-		BillingBufSize:   envIntOr("AETHERGATE_BILLING_BUFFER", 1024),
-		BillingBatchSize: envIntOr("AETHERGATE_BILLING_BATCH_SIZE", 32),
-		BillingFlushInt:  time.Duration(envIntOr("AETHERGATE_BILLING_FLUSH_MS", 500)) * time.Millisecond,
+		BillingBufSize:    envIntOr("AETHERGATE_BILLING_BUFFER", 1024),
+		BillingBatchSize:  envIntOr("AETHERGATE_BILLING_BATCH_SIZE", 32),
+		BillingFlushInt:   time.Duration(envIntOr("AETHERGATE_BILLING_FLUSH_MS", 500)) * time.Millisecond,
+		EmbeddingModel:    envOr("AETHERGATE_EMBEDDING_MODEL", "text-embedding-3-small"),
+		WorkerAddr:        envOr("AETHERGATE_WORKER_ADDR", ":8086"),
+		WorkerConcurrency: envIntOr("AETHERGATE_WORKER_CONCURRENCY", 4),
 	}
 
 	providers, err := loadProviders()

@@ -155,3 +155,70 @@ func TestMockLLMDetectsClientMidstreamCancel(t *testing.T) {
 	}
 	t.Fatalf("expected mockllm to detect midstream cancel and stop early; stats=%+v", srv.Stats().Primary)
 }
+
+func TestMockLLMToolCallingReActFlow(t *testing.T) {
+	srv := NewServer()
+
+	tools := []domain.ToolDefinition{
+		{Type: "function", Function: domain.ToolFunctionDef{Name: "search_knowledge_base"}},
+		{Type: "function", Function: domain.ToolFunctionDef{Name: "calculator"}},
+	}
+
+	// Turn 1: 应触发 search_knowledge_base 工具调用
+	req1Body, _ := json.Marshal(domain.ChatCompletionRequest{
+		Model: "gpt-4o-mini",
+		Messages: []domain.ChatMessage{
+			{Role: "user", Content: "查 ERR_PGV_4092 并计算 (10 + 20) * 3"},
+		},
+		Tools: tools,
+	})
+	rec1 := httptest.NewRecorder()
+	srv.ServeHTTP(rec1, httptest.NewRequest(http.MethodPost, "/primary/v1/chat/completions", bytes.NewReader(req1Body)))
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("turn 1 want 200, got %d body=%s", rec1.Code, rec1.Body.String())
+	}
+	var resp1 domain.ChatCompletionResponse
+	_ = json.Unmarshal(rec1.Body.Bytes(), &resp1)
+	if len(resp1.Choices) == 0 || resp1.Choices[0].FinishReason != "tool_calls" ||
+		len(resp1.Choices[0].Message.ToolCalls) != 1 || resp1.Choices[0].Message.ToolCalls[0].Function.Name != "search_knowledge_base" {
+		t.Fatalf("unexpected turn 1 response: %+v", resp1)
+	}
+
+	// Turn 2: 回传 search_knowledge_base 结果后，应继续调用 calculator
+	req2Body, _ := json.Marshal(domain.ChatCompletionRequest{
+		Model: "gpt-4o-mini",
+		Messages: []domain.ChatMessage{
+			{Role: "user", Content: "查 ERR_PGV_4092 并计算 (10 + 20) * 3"},
+			resp1.Choices[0].Message,
+			{Role: "tool", Name: "search_knowledge_base", ToolCallID: resp1.Choices[0].Message.ToolCalls[0].ID, Content: "需用 vector_cosine_ops"},
+		},
+		Tools: tools,
+	})
+	rec2 := httptest.NewRecorder()
+	srv.ServeHTTP(rec2, httptest.NewRequest(http.MethodPost, "/primary/v1/chat/completions", bytes.NewReader(req2Body)))
+	var resp2 domain.ChatCompletionResponse
+	_ = json.Unmarshal(rec2.Body.Bytes(), &resp2)
+	if resp2.Choices[0].FinishReason != "tool_calls" || resp2.Choices[0].Message.ToolCalls[0].Function.Name != "calculator" {
+		t.Fatalf("expected turn 2 calculator call, got %+v", resp2)
+	}
+
+	// Turn 3: 回传 calculator 结果后，收敛输出包含依据的最终回答
+	req3Body, _ := json.Marshal(domain.ChatCompletionRequest{
+		Model: "gpt-4o-mini",
+		Messages: []domain.ChatMessage{
+			{Role: "user", Content: "查 ERR_PGV_4092 并计算 (10 + 20) * 3"},
+			resp1.Choices[0].Message,
+			{Role: "tool", Name: "search_knowledge_base", ToolCallID: resp1.Choices[0].Message.ToolCalls[0].ID, Content: "需用 vector_cosine_ops"},
+			resp2.Choices[0].Message,
+			{Role: "tool", Name: "calculator", ToolCallID: resp2.Choices[0].Message.ToolCalls[0].ID, Content: `{"result":90}`},
+		},
+		Tools: tools,
+	})
+	rec3 := httptest.NewRecorder()
+	srv.ServeHTTP(rec3, httptest.NewRequest(http.MethodPost, "/primary/v1/chat/completions", bytes.NewReader(req3Body)))
+	var resp3 domain.ChatCompletionResponse
+	_ = json.Unmarshal(rec3.Body.Bytes(), &resp3)
+	if resp3.Choices[0].FinishReason != "stop" || !strings.Contains(resp3.Choices[0].Message.Content, "vector_cosine_ops") || !strings.Contains(resp3.Choices[0].Message.Content, "90") {
+		t.Fatalf("expected grounded final answer, got %+v", resp3)
+	}
+}

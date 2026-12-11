@@ -15,4 +15,7 @@ var (
 	ErrNoUpstream        = errors.New("no healthy upstream provider available")
 	ErrUpstreamFailed    = errors.New("all upstream providers failed")
 	ErrClientCanceled    = errors.New("client disconnected before completion")
+	ErrOptimisticLock    = errors.New("optimistic lock conflict: resource modified concurrently")
+	ErrRunCancelled      = errors.New("agent run was cancelled by user")
+	ErrBudgetExceeded    = errors.New("agent execution budget or step limit exceeded")
 )

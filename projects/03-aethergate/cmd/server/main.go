@@ -2,19 +2,24 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/golangExpert/aethergate/internal/agent"
 	"github.com/golangExpert/aethergate/internal/billing"
 	"github.com/golangExpert/aethergate/internal/config"
 	"github.com/golangExpert/aethergate/internal/domain"
 	"github.com/golangExpert/aethergate/internal/gateway"
+	"github.com/golangExpert/aethergate/internal/queue"
+	"github.com/golangExpert/aethergate/internal/rag"
 	"github.com/golangExpert/aethergate/internal/ratelimit"
 	"github.com/golangExpert/aethergate/internal/repository/gormrepo"
 	"github.com/golangExpert/aethergate/internal/repository/memrepo"
@@ -40,11 +45,18 @@ func main() {
 	metrics := telemetry.NewMetrics()
 	shutdownOTel := telemetry.InitTracer(rootCtx, "aethergate-server", cfg.OTLPEndpoint, cfg.EnableOTel, log)
 
-	// 2. 初始化持久层与限流器（默认 postgres+redis 生产模式，也支持 memory 零外设演练模式）
+	// 2. 初始化持久层、限流器、异步任务队列与实时进度总线
+	//    默认 postgres+redis 生产模式（由独立 cmd/worker 进程消费任务）；
+	//    也支持 memory 零外设演练模式（进程内自动拉起轻量内嵌 Worker 体验全链路）。
 	var (
 		tenantRepo domain.TenantRepository
 		usageRepo  domain.UsageRepository
+		ragRepo    domain.RAGRepository
+		agentRepo  domain.AgentRepository
 		limiter    domain.QuotaLimiter
+		taskQueue  domain.TaskQueue
+		notifier   domain.ProgressNotifier
+		memQueue   *queue.MemoryQueue
 		gormDB     *gorm.DB
 		redisCli   *redis.Client
 		readyCheck func(ctx context.Context) error
@@ -87,7 +99,17 @@ func main() {
 
 		tenantRepo = gormrepo.NewTenantRepo(db)
 		usageRepo = gormrepo.NewUsageRepo(db)
+		ragRepo = gormrepo.NewRAGRepo(db)
+		agentRepo = gormrepo.NewAgentRepo(db)
 		limiter = ratelimit.NewRedisLimiter(rdb, "aethergate:rl")
+
+		rsQueue := queue.NewRedisStreamQueue(rdb, "aethergate:q", metrics, log)
+		if err := rsQueue.EnsureGroups(rootCtx); err != nil {
+			log.Error("failed to initialize Redis Stream consumer groups", "err", err)
+			os.Exit(1)
+		}
+		taskQueue = rsQueue
+		notifier = queue.NewRedisProgressNotifier(rdb, "aethergate:agent:events")
 
 		readyCheck = func(ctx context.Context) error {
 			sqlDB, err := db.DB()
@@ -108,15 +130,20 @@ func main() {
 		mem := memrepo.NewStore()
 		tenantRepo = mem
 		usageRepo = mem
+		ragRepo = mem
+		agentRepo = mem
 		limiter = ratelimit.NewMemoryLimiter()
-		log.Warn("storage initialized in zero-docker MEMORY mode (仅限本地演练，重启后账单不持久化)")
+		memQueue = queue.NewMemoryQueue(log)
+		taskQueue = memQueue
+		notifier = queue.NewMemoryProgressNotifier()
+		log.Warn("storage initialized in zero-docker MEMORY mode (含内嵌异步 Worker，重启后数据不持久化)")
 
 	default:
 		log.Error("unsupported AETHERGATE_STORE_MODE (expected postgres or memory)", "mode", cfg.StoreMode)
 		os.Exit(1)
 	}
 
-	// 3. 装配异步非阻塞计费账本、多上游路由器与流式网关引擎
+	// 3. 装配异步非阻塞计费账本、多上游路由器、流式网关、RAG 服务与 Agent 引擎
 	ledger := billing.NewAsyncLedger(
 		usageRepo,
 		metrics,
@@ -132,19 +159,70 @@ func main() {
 		ChunkIdleTimeout: cfg.ChunkIdleTimeout,
 	})
 
+	upstreamClient := gateway.NewUpstreamClient(weightedRouter)
+	embedder := rag.NewGatewayEmbedder(upstreamClient, cfg.EmbeddingModel, rag.DefaultEmbeddingDim)
+	ragSvc := rag.NewService(ragRepo, taskQueue, embedder, metrics, log)
+
+	toolReg := agent.NewRegistry(metrics)
+	toolReg.Register(agent.NewKnowledgeSearchTool(ragSvc))
+	toolReg.Register(agent.NewCalculatorTool())
+	toolReg.Register(agent.NewTenantUsageTool(usageRepo))
+	toolReg.Register(agent.NewCreateSupportTicketTool(agentRepo))
+
+	agentEngine := agent.NewEngine(
+		agentRepo,
+		taskQueue,
+		notifier,
+		upstreamClient,
+		toolReg,
+		metrics,
+		log,
+		agent.EngineConfig{WorkerID: "server-embedded"},
+	)
+
+	// 在 memory 零外设演练模式下，自动在进程内拉起轻量消费协程执行 RAG 切片与 Agent 状态机
+	var embeddedWG sync.WaitGroup
+	embeddedCtx, embeddedCancel := context.WithCancel(context.Background())
+	if memQueue != nil {
+		embeddedWG.Add(1)
+		go func() {
+			defer embeddedWG.Done()
+			_ = memQueue.RunConsumer(embeddedCtx, 2, func(ctx context.Context, env domain.TaskEnvelope) error {
+				switch env.Type {
+				case domain.TaskTypeRAGIngest:
+					var p domain.RAGIngestPayload
+					if err := json.Unmarshal(env.Payload, &p); err != nil {
+						return err
+					}
+					return ragSvc.ProcessIngestJob(ctx, p.TenantID, p.DocumentID)
+				case domain.TaskTypeAgentRun:
+					var p domain.AgentRunPayload
+					if err := json.Unmarshal(env.Payload, &p); err != nil {
+						return err
+					}
+					return agentEngine.ExecuteRun(ctx, p.RunID)
+				default:
+					return fmt.Errorf("unknown task type: %s", env.Type)
+				}
+			})
+		}()
+	}
+
 	ginEngine := httptransport.NewRouter(httptransport.RouterDeps{
-		TenantRepo: tenantRepo,
-		UsageRepo:  usageRepo,
-		Engine:     engine,
-		Metrics:    metrics,
-		Logger:     log,
-		AdminKey:   cfg.AdminKey,
-		StoreMode:  cfg.StoreMode,
-		ReadyCheck: readyCheck,
+		TenantRepo:  tenantRepo,
+		UsageRepo:   usageRepo,
+		Engine:      engine,
+		RAGService:  ragSvc,
+		AgentEngine: agentEngine,
+		TaskQueue:   taskQueue,
+		Metrics:     metrics,
+		Logger:      log,
+		AdminKey:    cfg.AdminKey,
+		StoreMode:   cfg.StoreMode,
+		ReadyCheck:  readyCheck,
 	})
 
-	// 4. 启动 HTTP 服务：注意 WriteTimeout 必须为 0（SSE 长流不可被全局固定写超时截断，
-	//    单帧写超时已在 proxy.go 中通过 http.ResponseController 动态控制！）
+	// 4. 启动 HTTP 服务：WriteTimeout 必须为 0（SSE 聊天流与 Agent 进度流不可被全局死超时截断）
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           ginEngine,
@@ -157,7 +235,7 @@ func main() {
 		for _, p := range cfg.Providers {
 			providerNames = append(providerNames, fmt.Sprintf("%s(p%d,w%d)->%s", p.Name, p.Priority, p.Weight, p.BaseURL))
 		}
-		log.Info("AetherGate LLM Gateway started",
+		log.Info("AetherGate API Server started (LLM Gateway + RAG + Agent)",
 			"addr", cfg.ListenAddr,
 			"store_mode", cfg.StoreMode,
 			"providers", providerNames,
@@ -171,9 +249,10 @@ func main() {
 	}()
 
 	// 5. 严格按生产顺序执行优雅停机：
-	//    第一步：httpSrv.Shutdown() 等待在途 SSE 流结束并完成最后一笔 ledger.Enqueue()
-	//    第二步：ledger.Close() 关闭通道并把缓冲区内所有剩余账单刷盘入库（零丢账）
-	//    第三步：释放 Redis / PostgreSQL / OTel 资源
+	//    第一步：httpSrv.Shutdown() 等待在途 HTTP/SSE 流收尾
+	//    第二步：停止内嵌记忆 Worker（如启用）
+	//    第三步：ledger.Close() 排空全部异步计费缓冲（零丢账）
+	//    第四步：关闭 Redis / PostgreSQL / OTel 资源
 	<-rootCtx.Done()
 	log.Info("shutdown signal received, draining in-flight HTTP/SSE requests...")
 
@@ -182,6 +261,9 @@ func main() {
 		log.Warn("http server graceful shutdown warning", "err", err)
 	}
 	httpCancel()
+
+	embeddedCancel()
+	embeddedWG.Wait()
 
 	log.Info("draining async billing ledger...")
 	billCtx, billCancel := context.WithTimeout(context.Background(), 10*time.Second)
