@@ -49,4 +49,4 @@
 - [x] `M3-T3` 项目三 `03-aethergate`（阶段 A）：内置 Mock LLM Server + LLM 统一网关（多路由/Fallback/SSE/TPM 限流/计费）
 - [x] `M3-T4` 项目三 `03-aethergate`（阶段 B）：企业级 RAG 知识库引擎（异步切片队列 + `pgvector` RRF 混合召回）与 Agent 异步工作流引擎
 - [x] `M3-T5a` `docs/99-labs-and-reviews/`（上）：全阶段架构术语与 AI 红线手册定稿（V1.0）+ 7 大专项排障实验室（含 `01a` 百万级大表慢接口深度解剖与 `troubleshooting-suite` 全套可运行验证套件）
-- [ ] `M3-T5b` `docs/99-labs-and-reviews/`（下）：12 道高仿真 AI 生成 Go 代码审计题精解 + 架构师系统设计综合自测题库
+- [x] `M3-T5b` `docs/99-labs-and-reviews/`（下）：12 道高仿真 AI 生成 Go 代码审计题精解（拆分为 `02` 上篇 + `02b` 下篇，配套零外部依赖可运行套件 `labs/ai-code-review-suite`）+ 架构师系统设计综合自测题库与 L1–L4 能力评估表（`03`）

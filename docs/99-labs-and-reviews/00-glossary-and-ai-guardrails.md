@@ -16,7 +16,7 @@
 | 你当前遇到的问题 | 直达速查位置 | 配套实战排障 / 深入文档 |
 | :--- | :--- | :--- |
 | **准备让 AI 写新的 Go 后端模块** | [0.2 一键复制：全阶段 18 条 AI 红线总控 Prompt](#02-一键复制全阶段-18-条-ai-红线总控提示词stage-04-完整合集) | 分阶段细则：第 2 / 5 / 8 / 11 部分 |
-| **Review AI 刚生成的 Go PR（5 分钟抓虫）** | 48 条闪电审查雷达：[#1–#12](#第三部分ai-生成-go-代码-5-分钟闪电审查清单stage-01-必查-12-项) · [#13–#24](#第六部分ai-生成-go-代码-5-分钟闪电审查清单stage-2-新增必查-13--24) · [#25–#36](#第九部分ai-生成-go-代码-5-分钟闪电审查清单stage-3-新增必查-25--36) · [#37–#48](#第十二部分ai-生成-go-代码-5-分钟闪电审查清单stage-4-新增必查-37--48) | `M3-T5b` 12 道 AI 代码审计题 |
+| **Review AI 刚生成的 Go PR（5 分钟抓虫）** | 48 条闪电审查雷达：[#1–#12](#第三部分ai-生成-go-代码-5-分钟闪电审查清单stage-01-必查-12-项) · [#13–#24](#第六部分ai-生成-go-代码-5-分钟闪电审查清单stage-2-新增必查-13--24) · [#25–#36](#第九部分ai-生成-go-代码-5-分钟闪电审查清单stage-3-新增必查-25--36) · [#37–#48](#第十二部分ai-生成-go-代码-5-分钟闪电审查清单stage-4-新增必查-37--48) | [02 — 12 道 AI 代码审计题（上）](./02-ai-generated-go-code-reviews.md) · [02b（下）](./02b-ai-code-reviews-security-distributed-ai.md) |
 | **线上接口变慢、Goroutine/内存暴涨、死锁或 MQ 堆积** | [0.3 线上排障与三大项目高频补充术语](#03-stage-0-与线上排障高频补充术语) + [4.2 PG 大表调优](#42-postgresql-工程化事务并发与百万级大表调优) + [7.3 可观测性与 SOP](#73-高可用容错治理与可观测性三位一体) | [01 — 7 大线上故障排查实验室](./01-troubleshooting-labs.md) · [01a — 百万级大表慢接口深度解剖](./01a-million-row-slow-api-deep-dive.md) |
 | **做技术选型与写 ADR（`sqlc` vs `GORM`、Redis 队列 vs Kafka）** | [第十三部分：三大项目架构与 ADR 决策索引](#第十三部分三大项目架构与-adr-决策索引全仓速查) | [05 — 架构师心法与容量估算](../04-ai-era-architecture/05-architect-mindset-and-ai-code-governance.md) |
 
@@ -482,5 +482,5 @@
 
 掌握术语和红线只是“纸上练兵”，下一步请进入：
 - **[01 — 7 大高仿真线上故障排查实验室](./01-troubleshooting-labs.md)**（含 [01a — 百万级大表慢接口深度解剖](./01a-million-row-slow-api-deep-dive.md) 与全套可运行 Go 复现实验）
-- `02-ai-generated-go-code-reviews.md`（将在 `M3-T5b` 解锁：12 道高仿真 AI 生成 Go 代码抓虫审计题）
-- `03-senior-architect-self-assessment.md`（将在 `M3-T5b` 解锁：架构师系统设计综合自测题库）
+- **[02 — 12 道高仿真 AI 生成 Go 代码审计题（上篇：Case 01–06）](./02-ai-generated-go-code-reviews.md)** · **[02b — 下篇（Case 07–12）](./02b-ai-code-reviews-security-distributed-ai.md)**（配套可运行 [ai-code-review-suite](./labs/ai-code-review-suite/README.md)）
+- **[03 — 资深架构师系统设计综合自测题库与 L1–L4 能力评估表](./03-senior-architect-self-assessment.md)**

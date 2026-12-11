@@ -633,4 +633,5 @@ sequenceDiagram
 
 - 回到术语字典与 18 条一键复制 AI 红线：[00 — 全阶段架构术语速查表 & AI 红线约束手册](./00-glossary-and-ai-guardrails.md)
 - 深入百万级大表慢接口每一步细节：[01a — Lab 3 深度解剖：百万级大表慢接口系统诊断专项](./01a-million-row-slow-api-deep-dive.md)
-- 下一个小任务（`M3-T5b`）：12 道高仿真 AI 生成 Go 代码审计题精解 & 架构师系统设计综合自测题库
+- 12 道 AI 生成 Go 代码抓虫审计实战：[02 — 上篇（Case 01–06）](./02-ai-generated-go-code-reviews.md) · [02b — 下篇（Case 07–12）](./02b-ai-code-reviews-security-distributed-ai.md)
+- 毕业总评大考：[03 — 资深架构师系统设计综合自测题库与 L1–L4 能力评估表](./03-senior-architect-self-assessment.md)
