@@ -55,11 +55,20 @@ scrape_configs:
           service: "flashflow-v2-order-api"
           project: "flashflow"
 
-  # 7. 项目三：AetherGate AI 网关与 RAG/Agent 后端（端口 8083）
+  # 7. 项目三：AetherGate AI 网关主服务（端口 8083）
   - job_name: "aethergate-server"
     metrics_path: "/metrics"
     static_configs:
       - targets: ["host.docker.internal:8083"]
         labels:
           service: "aethergate-server"
+          project: "aethergate"
+
+  # 8. 项目三：AetherGate 异步重活 Worker（端口 8086，暴露 RAG 入库 / Agent 状态机 / Redis Streams 队列指标）
+  - job_name: "aethergate-worker"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["host.docker.internal:8086"]
+        labels:
+          service: "aethergate-worker"
           project: "aethergate"

@@ -5,6 +5,22 @@ import (
 )
 
 // Metrics 封装 AetherGate 全部 Prometheus 业务与网关观测指标（挂在独立 Registry，便于单元测试零冲突）。
+//
+// 【生产级架构权衡：Prometheus 指标基数（Cardinality）控制红线】
+//  1. 什么是指标基数爆炸？
+//     Prometheus 为每一组唯一的“指标名 + Label 键值组合”在内存中维护一条独立时序（Time Series）。
+//     本教学项目在中小规模 B2B 演示场景（租户数 < 100）下，为了能在 Grafana 面板中直观对比
+//     `tenant-demo` 与 `tenant-tight` 的 Token 消耗、USD 成本、429 限流与客户端断连止损，刻意在
+//     `LLMTokensTotal`、`LLMCostMicroUSD`、`LLMClientCancels`、`RateLimitRejects` 中保留了 `tenant_id` Label。
+//  2. 大规模多租户生产的演进边界：
+//     一旦线上扩展至 10 万级多租户（例如 100,000 tenant × 20 model × 3 provider × 2 token_type = 1,200 万条活跃时序），
+//     直接把无界 `tenant_id` / `user_id` / `request_id` 塞进 Prometheus Label 会迅速打爆 Prometheus TSDB 内存（OOM）并拖垮查询！
+//     生产级改造方案：
+//     - 实时监控指标（Prometheus）：将 `tenant_id` 降维为有限枚举的 `tenant_tier`（如 `free` / `pro` / `enterprise`）或仅对 Top-N 大客户打标（其余归入 `other`）；
+//     - 精确多租户计费与明细下钻：统一由异步计费账本（`internal/billing`）写入 PostgreSQL `usage_records`（或 OLAP 如 ClickHouse）按需聚合查询，绝不用 Prometheus 充当财务数据库。
+//  3. 路由 Path 基数防护：
+//     `HTTPRequestsTotal` / `HTTPRequestDuration` 的 `path` Label 在 `internal/transport/http/router.go` 中严格使用
+//     `c.FullPath()` 路由模板（如 `/api/v1/agent/runs/:id`），严禁直接塞入带 UUID 的 `c.Request.URL.Path`。
 type Metrics struct {
 	Registry *prometheus.Registry
 

@@ -1,0 +1,844 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Project 3 AetherGate Observability: LLM Gateway (QPS/TTFT/SSE), RateLimit & Fallback & Cost Stop-Loss, Async Billing Ledger Health (P0 Drop Alert), and RAG/Agent Runtime",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "panels": [],
+      "title": "1. LLM Gateway 吞吐、延迟与在途流 (Throughput, Latency & Active SSE)",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Prometheus scrape status for AetherGate Server (:8083) and Async Worker (:8086). 1 = UP, 0 = DOWN.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "options": {
+                "0": { "color": "red", "index": 1, "text": "DOWN" },
+                "1": { "color": "green", "index": 0, "text": "UP" }
+              },
+              "type": "value"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 1 },
+      "id": 101,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "up{project=\"aethergate\"}",
+          "legendFormat": "{{job}}",
+          "refId": "A"
+        }
+      ],
+      "title": "AetherGate Targets Health",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Current number of active SSE streaming connections held open by aethergate-server (watch for goroutine/stream leaks).",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 50 },
+              { "color": "red", "value": 200 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 1 },
+      "id": 102,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(aethergate_active_sse_streams{job=\"aethergate-server\"})",
+          "legendFormat": "Active SSE",
+          "refId": "A"
+        }
+      ],
+      "title": "Active SSE Streams (Realtime)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Percentage of HTTP 5xx server/upstream error responses over the last 1m window.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 1 },
+              { "color": "red", "value": 5 }
+            ]
+          },
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 1 },
+      "id": 103,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "100 * (sum(rate(aethergate_http_requests_total{job=\"aethergate-server\",status=~\"5..\"}[1m])) or vector(0)) / clamp_min(sum(rate(aethergate_http_requests_total{job=\"aethergate-server\"}[1m])), 1e-9)",
+          "legendFormat": "5xx Error %",
+          "refId": "A"
+        }
+      ],
+      "title": "HTTP 5xx Error Rate (%)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Cumulative HTTP requests served by aethergate-server since process start (excluding /metrics).",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 1 },
+      "id": 104,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(aethergate_http_requests_total{job=\"aethergate-server\"}) or vector(0)",
+          "legendFormat": "Total Requests",
+          "refId": "A"
+        }
+      ],
+      "title": "HTTP Total Requests (Cumulative)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "HTTP throughput (QPS) grouped by normalized route path and HTTP status code.",
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 5 },
+      "id": 105,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (path, status) (rate(aethergate_http_requests_total{job=\"aethergate-server\"}[1m]))",
+          "legendFormat": "{{path}} [{{status}}]",
+          "refId": "A"
+        }
+      ],
+      "title": "HTTP QPS by Path & Status",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "HTTP end-to-end P95 request latency by normalized route path (note: streaming endpoints include total stream duration).",
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 5 },
+      "id": 106,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "histogram_quantile(0.95, sum by (le, path) (rate(aethergate_http_request_duration_seconds_bucket{job=\"aethergate-server\"}[1m])))",
+          "legendFormat": "{{path}} P95",
+          "refId": "A"
+        }
+      ],
+      "title": "HTTP P95 Latency by Path",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Time To First Token (TTFT) P50 / P95 / P99 by upstream provider and model — the golden UX metric for streaming LLMs.",
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 5 },
+      "id": 107,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "histogram_quantile(0.50, sum by (le, provider, model) (rate(aethergate_llm_ttft_seconds_bucket{job=\"aethergate-server\"}[1m])))",
+          "legendFormat": "{{provider}}/{{model}} P50",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "histogram_quantile(0.95, sum by (le, provider, model) (rate(aethergate_llm_ttft_seconds_bucket{job=\"aethergate-server\"}[1m])))",
+          "legendFormat": "{{provider}}/{{model}} P95",
+          "refId": "B"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "histogram_quantile(0.99, sum by (le, provider, model) (rate(aethergate_llm_ttft_seconds_bucket{job=\"aethergate-server\"}[1m])))",
+          "legendFormat": "{{provider}}/{{model}} P99",
+          "refId": "C"
+        }
+      ],
+      "title": "LLM TTFT Latency (P50 / P95 / P99)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 13 },
+      "id": 200,
+      "panels": [],
+      "title": "2. 流控、Fallback 与成本止损 (RateLimit, Fallback & Token Cost)",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Cumulative LLM spend converted from integer MicroUSD to USD (1 USD = 1,000,000 MicroUSD).",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "decimals": 6,
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 14 },
+      "id": 201,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "(sum(aethergate_llm_cost_micro_usd_total{job=\"aethergate-server\"}) / 1000000) or vector(0)",
+          "legendFormat": "Total Spend (USD)",
+          "refId": "A"
+        }
+      ],
+      "title": "Cumulative LLM Cost (USD)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Total HTTP 429 rejections triggered by Redis Lua RPM or TPM rate limiter.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 1 },
+              { "color": "orange", "value": 20 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 14 },
+      "id": 202,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(aethergate_ratelimit_rejections_total{job=\"aethergate-server\"}) or vector(0)",
+          "legendFormat": "429 Rejects",
+          "refId": "A"
+        }
+      ],
+      "title": "RPM / TPM Rejections (429 Total)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Total transparent upstream fallback switches triggered before first byte was sent to client.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 1 },
+              { "color": "red", "value": 10 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 14 },
+      "id": 203,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(aethergate_llm_fallbacks_total{job=\"aethergate-server\"}) or vector(0)",
+          "legendFormat": "Fallbacks",
+          "refId": "A"
+        }
+      ],
+      "title": "Upstream Fallbacks (Total)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Total mid-stream client disconnects that immediately canceled upstream generation via r.Context() to stop token burn.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 14 },
+      "id": 204,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(aethergate_llm_client_cancels_total{job=\"aethergate-server\"}) or vector(0)",
+          "legendFormat": "Client Cancels",
+          "refId": "A"
+        }
+      ],
+      "title": "Client Disconnect Cost-Stops",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "LLM token throughput (tokens/sec) split by provider, model, and direction (prompt vs completion).",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 18 },
+      "id": 205,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (provider, model, type) (rate(aethergate_llm_tokens_total{job=\"aethergate-server\"}[1m]))",
+          "legendFormat": "{{provider}}/{{model}} ({{type}})",
+          "refId": "A"
+        }
+      ],
+      "title": "Token Consumption Rate (tokens/s)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Cumulative USD cost broken down by tenant, provider, and model (MicroUSD / 1e6). Note: in massive multi-tenant production, aggregate by tenant_tier instead of raw tenant_id.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 6,
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 18 },
+      "id": 206,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (tenant_id, provider, model) (aethergate_llm_cost_micro_usd_total{job=\"aethergate-server\"}) / 1000000",
+          "legendFormat": "{{tenant_id}} | {{provider}}/{{model}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Cumulative Cost by Tenant & Model (USD)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "1-minute increase of RPM/TPM rate-limiter rejections by tenant and rejection reason.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 26 },
+      "id": 207,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (tenant_id, reason) (increase(aethergate_ratelimit_rejections_total{job=\"aethergate-server\"}[1m]))",
+          "legendFormat": "{{tenant_id}} ({{reason}})",
+          "refId": "A"
+        }
+      ],
+      "title": "RPM / TPM Rate Limit Rejections Trend (per 1m)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "1-minute increase of upstream failover switches and client disconnect cost-saving cancellations.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 26 },
+      "id": 208,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (from_provider, to_provider, reason) (increase(aethergate_llm_fallbacks_total{job=\"aethergate-server\"}[1m]))",
+          "legendFormat": "fallback {{from_provider}}->{{to_provider}} ({{reason}})",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (tenant_id, provider) (increase(aethergate_llm_client_cancels_total{job=\"aethergate-server\"}[1m]))",
+          "legendFormat": "cancel {{tenant_id}}@{{provider}}",
+          "refId": "B"
+        }
+      ],
+      "title": "Upstream Fallbacks & Client Cancels Trend (per 1m)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 33 },
+      "id": 300,
+      "panels": [],
+      "title": "3. 异步计费账本健康度 (Async Billing Ledger & P0 Drop Alert)",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "P0 ALERT METRIC: Any value > 0 means billing records were dropped due to bounded buffer overflow or DB flush failure!",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 8, "x": 0, "y": 34 },
+      "id": 301,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(aethergate_billing_dropped_records_total{job=\"aethergate-server\"})",
+          "legendFormat": "Dropped Records (P0)",
+          "refId": "A"
+        }
+      ],
+      "title": "P0 ALERT: Billing Dropped Records (Must Be 0)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Cumulative usage records safely batch-flushed to PostgreSQL / repository.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 8, "x": 8, "y": 34 },
+      "id": 302,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(aethergate_billing_flushed_records_total{job=\"aethergate-server\"})",
+          "legendFormat": "Flushed Records",
+          "refId": "A"
+        }
+      ],
+      "title": "Billing Flushed Records (Persisted)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Current records buffered in the bounded async billing channel waiting for the next micro-batch DB flush.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 100 },
+              { "color": "red", "value": 500 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 8, "x": 16, "y": 34 },
+      "id": 303,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(aethergate_billing_queue_depth{job=\"aethergate-server\"})",
+          "legendFormat": "Queue Depth",
+          "refId": "A"
+        }
+      ],
+      "title": "Billing Ledger Queue Depth (Buffered)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Async billing channel depth alongside persistence rate and dropped records (depth should quickly drain back to 0).",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 39 },
+      "id": 304,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(aethergate_billing_queue_depth{job=\"aethergate-server\"})",
+          "legendFormat": "queue_depth (buffered)",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(rate(aethergate_billing_flushed_records_total{job=\"aethergate-server\"}[1m]))",
+          "legendFormat": "flushed_records/s",
+          "refId": "B"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(increase(aethergate_billing_dropped_records_total{job=\"aethergate-server\"}[1m]))",
+          "legendFormat": "dropped_records/1m (P0)",
+          "refId": "C"
+        }
+      ],
+      "title": "Billing Queue Depth, Flush Rate & Drops",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 46 },
+      "id": 400,
+      "panels": [],
+      "title": "4. 企业级 RAG 与 Agent 运行态 (RAG Pipeline, Agent State Machine & Worker)",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Cumulative RAG document ingestion outcomes (ready / failed) and total embedded chunks persisted (aggregates server + worker).",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 47 },
+      "id": 401,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (status) (aethergate_rag_ingest_total{project=\"aethergate\"})",
+          "legendFormat": "docs {{status}}",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum(aethergate_rag_chunks_created_total{project=\"aethergate\"})",
+          "legendFormat": "chunks_created_total",
+          "refId": "B"
+        }
+      ],
+      "title": "RAG Ingestion Outcomes & Chunks Created",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Latency distribution (P50 & P95) of pgvector (<=>) + tsvector (GIN) RRF hybrid search across API server and Agent tool calls.",
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 47 },
+      "id": 402,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(aethergate_rag_hybrid_search_duration_seconds_bucket{project=\"aethergate\"}[1m])))",
+          "legendFormat": "RRF Hybrid Search P50",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(aethergate_rag_hybrid_search_duration_seconds_bucket{project=\"aethergate\"}[1m])))",
+          "legendFormat": "RRF Hybrid Search P95",
+          "refId": "B"
+        }
+      ],
+      "title": "RAG RRF Hybrid Search Latency (P50 / P95)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Redis Streams async queue tasks processed by aethergate-worker (:8086), grouped by task type and outcome (ok / retry / dlq).",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 47 },
+      "id": 403,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (type, outcome) (aethergate_worker_tasks_total{project=\"aethergate\"})",
+          "legendFormat": "{{type}} ({{outcome}})",
+          "refId": "A"
+        }
+      ],
+      "title": "Async Worker Queue Tasks (ok / retry / dlq)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Cumulative Agent runs grouped by terminal status (COMPLETED / FAILED / TIMEOUT / CANCELLED).",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 54 },
+      "id": 404,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (status) (aethergate_agent_runs_total{project=\"aethergate\"})",
+          "legendFormat": "{{status}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Agent Runs by Terminal Status",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "Cumulative Agent state-machine steps executed, split by step_type (llm_thought / tool_call / tool_result / final_answer / error).",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 54 },
+      "id": 405,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "sum by (step_type) (aethergate_agent_steps_total{project=\"aethergate\"})",
+          "legendFormat": "{{step_type}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Agent State Machine Steps by Type",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+      "description": "P95 execution duration of Agent tools (search_knowledge_base / calculator / get_tenant_usage / create_support_ticket).",
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 54 },
+      "id": 406,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "gx-prometheus" },
+          "expr": "histogram_quantile(0.95, sum by (le, tool) (rate(aethergate_agent_tool_duration_seconds_bucket{project=\"aethergate\"}[1m])))",
+          "legendFormat": "{{tool}} P95",
+          "refId": "A"
+        }
+      ],
+      "title": "Agent Tool Execution P95 Duration",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "tags": ["golangExpert", "aethergate", "llm-gateway", "rag", "agent"],
+  "templating": { "list": [] },
+  "time": { "from": "now-15m", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "AetherGate AI Gateway & RAG/Agent",
+  "uid": "gx-aethergate-ai-gateway",
+  "version": 1,
+  "weekStart": ""
+}

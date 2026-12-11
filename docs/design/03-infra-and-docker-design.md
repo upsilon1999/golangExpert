@@ -39,8 +39,9 @@
 | 项目二 V1 | `flashflow-v1` 单体 HTTP API | `8081` | 含 `/metrics` 暴露给 Prometheus |
 | 项目二 V2 | `flashflow-order-api` HTTP API | `8082` | 避免与 V1 冲突，方便同机对比 |
 | 项目二 V2 | `flashflow-inventory-rpc` gRPC | `9091` | 独立库存微服务 gRPC 端口 |
-| 项目三 | `aethergate-server` HTTP API | `8083` | 兼容 OpenAI API + RAG + Agent API |
+| 项目三 | `aethergate-server` HTTP API | `8083` | 兼容 OpenAI API + RAG + Agent API + `/metrics` |
 | 项目三 | `aethergate-mockllm` Mock LLM Server | `8084` | 模拟 OpenAI Chat SSE / Embeddings / 故障注入 |
+| 项目三 | `aethergate-worker` Async Worker 探针 | `8086` | 异步 RAG 入库 / Agent 状态机 Worker 的 `/healthz` 与 `/metrics` |
 
 > **设计亮点**：所有组件和应用端口完全错开，学员甚至可以在同一台 32GB 机器上同时运行 `FlashFlow V1`、`FlashFlow V2` 和 `AetherGate` 做横向对比，零端口冲突。
 
@@ -75,7 +76,7 @@ infra/
 │   └── init/
 │       └── 01-init-databases.sql   # 容器首次启动自动建库（flashflow、aethergate）并启用 vector 与 pg_stat_statements 扩展
 ├── prometheus/
-│   └── prometheus.yml              # 抓取 host.docker.internal:8080/8081/8082/8083 指标配置
+│   └── prometheus.yml              # 抓取 host.docker.internal:8080/8081/8082/8083/8086 指标配置
 ├── otel/
 │   └── otel-collector-config.yaml  # OTLP 接收 → 转发至 Jaeger 与 Prometheus
 └── grafana/

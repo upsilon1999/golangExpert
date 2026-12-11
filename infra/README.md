@@ -52,7 +52,7 @@
 flowchart LR
     subgraph Host["Windows 宿主机（你的电脑）"]
         Browser["浏览器<br/>Console:8085 / Prom:9090<br/>Grafana:3000 / Jaeger:16686"]
-        GoApp["本机 Go 应用进程<br/>Stage2 :8080 | FlashFlow :8081/:8082<br/>AetherGate :8083 | MockLLM :8084"]
+        GoApp["本机 Go 应用进程<br/>Stage2 :8080 | FlashFlow :8081/:8082<br/>AetherGate :8083/:8086 | MockLLM :8084"]
     end
 
     subgraph Net["Docker 桥接网络：gx-net"]
@@ -86,7 +86,7 @@ flowchart LR
     GRAF -- "② prometheus:9090 & jaeger:16686" --> PROM
     GRAF --> JG
 
-    PROM -. "③ 穿透回宿主机: host.docker.internal:8081/8082/8083" .-> GoApp
+    PROM -. "③ 穿透回宿主机: host.docker.internal:8081/8082/8083/8086" .-> GoApp
     Browser -- "① localhost:8085 / 9090 / 3000 / 16686" --> RPC
 ```
 
@@ -280,8 +280,15 @@ Summary: 8 passed, 0 failed
    然后打开浏览器访问 **[http://localhost:8085](http://localhost:8085)**，点击左侧 **Topics → `demo.orders` → Messages**，你就能亲眼看到刚刚发出的 `"order-1001"` 消息以及 3 个 Partition！
 
 4. **体验可观测性三大 Web UI（需先启动 `observability` 或 `all`）**：
-   - **Prometheus Targets**：打开 [http://localhost:9090/targets](http://localhost:9090/targets) —— `prometheus` 与 `otel-collector` 应显示绿色 `UP`（此时你的 Go 服务 `8080/8081/8082/8083` 尚未启动，显示 `DOWN` 是完全正常的，等运行 FlashFlow/AetherGate 后会自动变绿）。
-   - **Grafana 监控看板**：打开 [http://localhost:3000](http://localhost:3000)，用默认账号 `admin` / 密码 `admin` 登录（首次弹窗可点右下角 **Skip** 跳过改密）。首页已自动加载预置仪表盘 **`golangExpert Local Overview`**，无需手动配置任何数据源！
+   - **Prometheus Targets**：打开 [http://localhost:9090/targets](http://localhost:9090/targets) —— `prometheus` 与 `otel-collector` 应显示绿色 `UP`（此时你的 Go 服务 `8080/8081/8082/8083/8086` 尚未启动，显示 `DOWN` 是完全正常的，等运行 FlashFlow / AetherGate Server & Worker 后会自动变绿）。
+   - **Grafana 监控看板**：打开 [http://localhost:3000](http://localhost:3000)，用默认账号 `admin` / 密码 `admin` 登录（首次弹窗可点右下角 **Skip** 跳过改密）。无需手动配置数据源，点击左侧菜单 **Dashboards → `golangExpert` 文件夹** 即可直接打开全套 **3 张预置开箱即看仪表盘**：
+
+     | 预置仪表盘名称 | Dashboard 文件 | 核心观测内容与适用阶段 |
+     | :--- | :--- | :--- |
+     | **`golangExpert Local Overview`** | [golang-expert-overview.json](./grafana/provisioning/dashboards/json/golang-expert-overview.json) | 全仓所有抓取目标 `UP/DOWN` 状态、Go 运行时 Goroutine 数与堆内存、基础 HTTP RED 指标（Stage 2–4 通用） |
+     | **`FlashFlow V1 vs V2 Distributed Pipeline`** | [flashflow-v2-distributed.json](./grafana/provisioning/dashboards/json/flashflow-v2-distributed.json) | 项目二 V1 (`:8081`) vs V2 (`:8082`) 吞吐/P95 同屏对比、连接池争用、Outbox 积压、`singleflight` 合并与 429 限流 |
+     | **`AetherGate AI Gateway & RAG/Agent`** | [aethergate-ai-gateway.json](./grafana/provisioning/dashboards/json/aethergate-ai-gateway.json) | 项目三 `server (:8083)` + `worker (:8086)` 全景监控：HTTP QPS/5xx/TTFT 分位数/在途 SSE 流、RPM/TPM 限流/Fallback/断连止损/USD 成本、异步计费账本 **P0 丢账告警**、RAG 入库/RRF 混合检索耗时与 Agent 状态机运行态 |
+
    - **Jaeger 链路追踪**：打开 [http://localhost:16686](http://localhost:16686)，确认页面正常加载（Stage 3B 接入 OTel SDK 后，所有 HTTP/DB/MQ/gRPC 调用链火焰图都会出现在这里）。
 
 ---
