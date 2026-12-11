@@ -1,11 +1,72 @@
-# 00 — 全阶段架构术语速查表 & 可直接喂给 AI 的红线约束手册
+# 00 — 全阶段架构术语速查表 & 可直接喂给 AI 的红线约束手册（终审定稿 V1.0）
 
-> **定位**：本手册是贯穿 `golangExpert` 全课程的**架构师随身速查卡**与 **AI 编程护栏库**，随每个阶段收官增量沉淀：
-> - ✅ **Stage 0–1（已收录）**：Go 语言内核、内存模型、并发调度、生命周期、测试、GC 与 `pprof` 调优
-> - ✅ **Stage 2（已收录）**：`net/http`/Gin、Clean Architecture、PostgreSQL MVCC/行锁/百万级大表索引、Redis 缓存与安全鉴权
-> - ✅ **Stage 3（已收录）**：Redpanda/Kafka 消息队列、分布式一致性/Outbox、gRPC/Protobuf、高可用容错、OpenTelemetry 可观测性与慢接口 10 分钟排障 SOP
-> - ✅ **Stage 4（已收录）**：GORM vs `sqlc`、异步作业队列 vs 事件流、LLM Gateway 流控背压、RAG/`pgvector` RRF、Agent 持久化状态机与容量估算/AI 治理
-> - ⏳ **全阶段定稿（将于 `M3-T5a` 汇总校验）**
+> **定位**：本手册是贯穿 `golangExpert` 全课程（Stage 0–4 + 三大完整项目）的**架构师随身速查卡**与 **AI 编程护栏库**：
+> - ✅ **Stage 0–1（已定稿）**：Go 工具链、语言内核、内存模型、并发调度、生命周期、测试、GC 与 `pprof` 调优（关联项目一 `GoPulse`）
+> - ✅ **Stage 2（已定稿）**：`net/http`/Gin、Clean Architecture、PostgreSQL MVCC/行锁/百万级大表索引、Redis 缓存与安全鉴权（关联项目二 `FlashFlow V1`）
+> - ✅ **Stage 3（已定稿）**：Redpanda/Kafka 消息队列、分布式一致性/Outbox、gRPC/Protobuf、高可用容错、OpenTelemetry 可观测性与慢接口 10 分钟排障 SOP（关联项目二 `FlashFlow V2`）
+> - ✅ **Stage 4（已定稿）**：GORM vs `sqlc`、异步作业队列 vs 事件流、LLM Gateway 流控背压、RAG/`pgvector` RRF、Agent 持久化状态机与容量估算/AI 治理（关联项目三 `AetherGate`）
+> - ✅ **全阶段终审定稿（V1.0 · 已于 `M3-T5a` 完成全量术语补齐、链接核验与 18 条合并版总控提示词整合）**
+
+---
+
+## 零、快速导航与终极一键复制区
+
+### 0.1 按实战场景 3 秒反查导航
+
+| 你当前遇到的问题 | 直达速查位置 | 配套实战排障 / 深入文档 |
+| :--- | :--- | :--- |
+| **准备让 AI 写新的 Go 后端模块** | [0.2 一键复制：全阶段 18 条 AI 红线总控 Prompt](#02-一键复制全阶段-18-条-ai-红线总控提示词stage-04-完整合集) | 分阶段细则：第 2 / 5 / 8 / 11 部分 |
+| **Review AI 刚生成的 Go PR（5 分钟抓虫）** | 48 条闪电审查雷达：[#1–#12](#第三部分ai-生成-go-代码-5-分钟闪电审查清单stage-01-必查-12-项) · [#13–#24](#第六部分ai-生成-go-代码-5-分钟闪电审查清单stage-2-新增必查-13--24) · [#25–#36](#第九部分ai-生成-go-代码-5-分钟闪电审查清单stage-3-新增必查-25--36) · [#37–#48](#第十二部分ai-生成-go-代码-5-分钟闪电审查清单stage-4-新增必查-37--48) | `M3-T5b` 12 道 AI 代码审计题 |
+| **线上接口变慢、Goroutine/内存暴涨、死锁或 MQ 堆积** | [0.3 线上排障与三大项目高频补充术语](#03-stage-0-与线上排障高频补充术语) + [4.2 PG 大表调优](#42-postgresql-工程化事务并发与百万级大表调优) + [7.3 可观测性与 SOP](#73-高可用容错治理与可观测性三位一体) | [01 — 7 大线上故障排查实验室](./01-troubleshooting-labs.md) · [01a — 百万级大表慢接口深度解剖](./01a-million-row-slow-api-deep-dive.md) |
+| **做技术选型与写 ADR（`sqlc` vs `GORM`、Redis 队列 vs Kafka）** | [第十三部分：三大项目架构与 ADR 决策索引](#第十三部分三大项目架构与-adr-决策索引全仓速查) | [05 — 架构师心法与容量估算](../04-ai-era-architecture/05-architect-mindset-and-ai-code-governance.md) |
+
+---
+
+### 0.2 一键复制：全阶段 18 条 AI 红线总控提示词（Stage 0–4 完整合集）
+
+> **使用方式**：开启任何 Go 1.23+ 生产后端（Web API / PostgreSQL / Redis / Kafka / gRPC / LLM Gateway / RAG / Agent）任务前，**直接复制下方这一整块**粘贴到项目的 `AGENTS.md`、`.cursorrules` 或对话系统提示词中，即可一次性激活全部 **18 条全栈 Go 架构红线**。
+
+```markdown
+### Go 1.23+ 全栈后端与 AI Native 架构工程红线（18 条总控约束）
+
+你是一名遵循 Idiomatic Go 的资深后端架构师。生成或修改任何 Go 代码时必须严格满足以下 18 条红线，任何违背均视为不可交付代码：
+
+1. [内存与容器] 子切片防污染必须用 s[a:b:b] / copy / slices.Clone；对外 JSON 切片初始化为 make([]T, 0) 而非 nil；严禁多协程并发读写原生 map；热循环禁用 += 拼字符串（用 strings.Builder）和 regexp.MustCompile；严禁手动调 runtime.GC()。
+2. [接口与错误] 消费方定义极小接口（1~3 方法）并写编译期校验 var _ I = (*T)(nil)；返回 error 时无错必显式 return nil（防带类型 nil 接口陷阱）；跨层用 fmt.Errorf("...: %w", err) 与 errors.Is/As，遵循只处理一次原则；禁用 panic 做业务报错。
+3. [并发与零泄漏] 禁止无上限 go func()（必用 Worker Pool / 信号量 / errgroup.SetLimit）；每个协程必须有确定退出信号（ctx.Done() / 有界缓冲通道）；ctx 永远作首参绝不存 struct，WithCancel/Timeout 紧跟 defer cancel()；锁严禁值拷贝、临界区有写禁 RLock；循环定时禁用 time.After（用 time.NewTimer）。
+4. [测试与 pprof] 表格驱动测试 + t.Helper() + 并行测试用 t.Cleanup()；HTTP 测试用 httptest，严禁 time.Sleep 赌时序；Benchmark 含 b.ReportAllocs() + b.ResetTimer() + 包级 sink；pprof 仅挂独立 127.0.0.1:6060 ServeMux 严禁公网暴露；复用调优后的 *http.Client 且排空关闭 resp.Body；全量通过 go vet ./... 与 go test -race ./...。
+5. [HTTP/Gin 与 Clean Arch] 禁用 http.ListenAndServe / gin.Default() / r.Run()；必用 gin.New() + 四大超时 *http.Server + signal.NotifyContext 优雅停机；c.Abort 后立刻 return；严禁把 *gin.Context 传给异步协程；领域层零 Gin/DB 驱动依赖，在 main.go 手动构造函数 DI。
+6. [PG 事务与百万大表] 全局复用 *pgxpool.Pool（MaxConns 合理设 10~30）并配 statement_timeout 与 idle_in_transaction_session_timeout；扣款/扣库存必用原子条件更新 / FOR UPDATE / version 乐观锁，多行加锁按固定全局序防 40P01 死锁；百万列表禁用深 OFFSET 与盲目精确 COUNT(*)，改用 Keyset 游标分页；禁用 SELECT * 与索引列套函数；大表建索引迁移必加 CONCURRENTLY；批量导出走游标分批防 OOM。
+7. [Redis 缓存三防] 显式配齐连接池与 Dial/Read/WriteTimeout，用 errors.Is(err, redis.Nil) 区分 Miss 与故障；Cache-Aside 写先更新 DB 再 DEL 缓存；所有缓存必配 baseTTL + randomJitter 防雪崩；防穿透用短 TTL 空值占位，防击穿用 SafeSingleflight（WithoutCancel + 独立超时 + 值拷贝）；严禁 KEYS *（用 SCAN）与 BigKey。
+8. [安全与鉴权] 密码用 bcrypt/argon2id 且字段标 json:"-"；JWT 密钥环境变量注入且 >=32 字节，验签锁死 alg 白名单、常量时间比对、校验 typ 与 Redis 黑名单/Refresh 轮转；严格区分 401/403，个人资源 SQL 强制绑定已验签 user_id 防 IDOR；100% 参数化 SQL，动态排序走 switch 白名单。
+9. [MQ Redpanda/Kafka] Producer 用 AllISRAcks() 与一致 Partition Key 保局部序；Consumer 强制 DisableAutoCommit() + BlockRebalanceOnPoll() + OnPartitionsRevoked，先业务落库再手动 Commit Offset；消费端必须幂等，毒丸消息走分级重试 + 带原错元数据 DLQ，绝不卡死分区。
+10. [分布式一致性] Redis 扣减与集群限流必用单条 redis.NewScript Lua 原子脚本；分布式锁必用 SET NX PX uniqueToken + Lua 校验归属删除（禁裸 DEL）；跨 DB+MQ 严禁直接双写，必须落地 Transactional Outbox + Relay（FOR UPDATE SKIP LOCKED）。
+11. [gRPC 与 Protobuf] 枚举 0 值必为 *_UNSPECIFIED，废弃字段声明 reserved 永不复用；全局复用单个 *grpc.ClientConn；每次 RPC 传带超时 ctx；服务端必挂 Recovery 拦截器并映射标准 status.Code。
+12. [高可用容错] 单机按 Key 限流必带定期清理/LRU 防 OOM；熔断器绝不持锁调下游、不把业务 4xx 算失败、defer 防 panic 泄漏；重试仅限幂等临时故障 + 指数退避 Full Jitter + NewTimer 响应 ctx；errgroup 扇出区分强依赖与弱依赖降级。
+13. [可观测性三位一体] Prometheus Label 禁用高基数（r.URL.Path / user_id / order_id），仅用静态路由模板与 Histogram(_seconds)；OTel 走 OTLP Collector + WithBatcher + W3C TraceContext 传播器，tracer.Start 下行紧跟 defer span.End()，停机调 tp.Shutdown；slog 用 TraceContextHandler 且一律调 InfoContext/ErrorContext(ctx, ...)。
+14. [GORM 生产边界] 严格隔离 PO 与 Domain Entity，领域层零 gorm 依赖；查询必带 WithContext(ctx)，事务回调内一律用 tx 而非外层 db；更新零值字段必用 Select(...).Updates 或 map[string]any；生产禁用 AutoMigrate（走 golang-migrate）与含外部副作用 Hook；软删除唯一约束用 WHERE deleted_at IS NULL 部分索引。
+15. [异步作业队列] 队列专用 Redis 配 noeviction + AOF，禁与 allkeys-lru 缓存混用；Payload 只传资源 ID 不塞大文件；Redis Streams 写带 MAXLEN ~ N；Worker 幂等且响应 ctx.Done()，毒丸错返 asynq.SkipRetry。
+16. [LLM Gateway 与 SSE] 上游流式 *http.Client 禁用短全局 Timeout（改 Transport.ResponseHeaderTimeout + r.Context()），逐行读用 bufio.Reader 禁默认 64KB bufio.Scanner；响应设 text/event-stream / no-cache / X-Accel-Buffering: no，每帧 Flush + SetWriteDeadline；仅首字节前允许 Fallback；断连后 Token 回补与整数 MicroUSD 计费必用 context.WithoutCancel(ctx) + 短超时。
+17. [企业级 RAG 与 pgvector] 切片全程按 Go []rune 切分防中文乱码，保留 Overlap 与标题；HNSW 索引操作符类（vector_cosine_ops）必与距离符号（<=>）一致；多租户混合召回两路 CTE 同时锁定 WHERE tenant_id = $1 并按需开 hnsw.iterative_scan = relaxed_order；全文查用参数化 plainto_tsquery。
+18. [Agent 状态机与治理] 长耗时 Agent 走异步 202 + PG 检查点（agent_runs/agent_steps + 乐观锁 version + UNIQUE(run_id, step_no)）+ 非阻塞 SSE 订阅；强制四维熔断（MaxSteps / 调前调后 MaxTotalTokens / Run+Tool 双超时 / 重复调用签名检测）与 UTF-8 截断；严禁把 tenant_id/user_id 放进 Tool Schema；写工具带确定性幂等键 runID:step-N:tool；终态落盘用独立短超时 ctx。
+```
+
+---
+
+### 0.3 Stage 0 与线上排障高频补充术语
+
+> 本小节补齐 Stage 0 工具链基石与 `01-troubleshooting-labs.md` 线上故障诊断中反复出现的高频系统术语，确保全仓无任何“黑话盲区”。
+
+| 术语（中英） | 一句话人话解释 | TS / Python 直觉对照 | 架构师边界口诀 & 关联文档 |
+| :--- | :--- | :--- | :--- |
+| **Go Modules & MVS（最小版本选择）** | `go.mod` 声明依赖、`go.sum` 校验哈希；Go 永远选满足约束的**最小**确定版本，无需复杂锁文件求解 | 对比 `package.json` + `pnpm-lock.yaml` / `poetry.lock`，构建结果天生可复现 | 定期执行 `go mod tidy`；多模块本地联调可用 `go.work`（勿提交临时路径） [Stage 0-01](../00-onboarding/01-dev-environment-setup.md) |
+| **`go vet` & `golangci-lint`** | 官方静态缺陷检查器（抓 `printf` 错参、锁拷贝、漏 `cancel`）+ 工业级多规则聚合 Linter | 对应 TypeScript Compiler 检查 + ESLint / Ruff | 提交代码前必跑 `go vet ./...` 与 `go test -race ./...` [Stage 0-01](../00-onboarding/01-dev-environment-setup.md) |
+| **`TIME_WAIT` 与临时端口耗尽** | 主动关闭 TCP 连接的一方会把端口冻结 60 秒防旧包串流；不复用连接池会瞬间耗光本机数万个临时端口 | 类似每次发 `fetch` 都强行拆掉再重建一条 TCP，压测几秒就报 `bind: address already in use` | 永远复用 `*http.Client`、`MaxIdleConnsPerHost` 并排空关闭 `resp.Body` [排障 Lab 2](./01-troubleshooting-labs.md#lab-2连接池枯竭http-respbody-未排空--pgxpool-忘记-rowsclose) |
+| **N+1 查询问题（N+1 Query Problem）** | 先发 1 条 SQL 查出 N 条主记录，再在 `for` 循环里逐条发 N 次 SQL 查关联明细，网络 RTT 放大 N 倍 | 前端在 `items.map(async id => fetch(...))` 串行发 100 个接口请求 | 列表聚合严禁循环查库！改为 `WHERE order_id = ANY($1)` 批量 `IN` 查询或 `JOIN` 一次取回 [排障 Lab 3](./01a-million-row-slow-api-deep-dive.md) |
+| **Visibility Map 与 `Heap Fetches`** | PG 为每个 8KB 数据页维护“是否全页对所有事务可见”的位图；只有位图命中时 `Index Only Scan` 才真正零回表 | 图书馆目录旁贴了“已核对最新”封条，免去跑回书架翻书确认 | 新建覆盖索引或大批量写入后，确保 `VACUUM` 及时更新 Visibility Map，把 `Heap Fetches` 压到 `0` [03c](../02-backend-engineering/03c-postgresql-indexing-and-slow-query-tuning.md) |
+| **队头阻塞（Head-of-Line Blocking）** | 队列/分区最前面 1 条坏消息或慢请求卡住不动，导致后面几万条完全正常的消息全部陪葬等待 | 高速收费站只有一条道，头车抛锚死不拖走，后面堵出 10 公里 | MQ 毒丸消息必走有界重试 + DLQ 移出主车道；高并发内部通信选 HTTP/2 多路复用 gRPC [排障 Lab 6](./01-troubleshooting-labs.md#lab-6mq-消费堆积毒丸队头阻塞与重复消费双倍扣款) |
+| **CPU Throttling & OOMKill（137）** | 容器耗尽 CFS CPU 配额被内核强行暂停时间片（P99 毛刺）；内存超 `mem_limit` 被内核直接 `SIGKILL` 杀进程（退出码 137） | 电脑被限频卡成 PPT vs 内存爆掉程序瞬间闪退 | Go 进程容器内配 **`GOMEMLIMIT`**（留 10%~15% 余量）并合理设置 `GOMAXPROCS`（防宿主核数误判） [10a](../01-go-internals/10a-escape-analysis-and-gc.md) |
+| **TTFT（首字延迟）与 `MicroUSD`** | **TTFT（Time To First Token）**是用户发问到看到第一个字的等待时间；**`MicroUSD`** 用 `int64` 表示百万分之一美元，杜绝浮点账单误差 | 前端体感“AI 什么时候开始打字” + 金融账本分/厘整数记账原则 | 网关流式代理用 `Transport.ResponseHeaderTimeout` 管控 TTFT，账本计费一律 `int64` [03](../04-ai-era-architecture/03-llm-gateway-and-streaming-architecture.md) |
 
 ---
 
@@ -402,3 +463,24 @@
 | **46** | Agent 重试写工具时 `idempotencyKey := uuid.NewString()`，或直接同步 HTTP 跑 2 分钟 Agent | 崩溃重试重复创建工单/重复扣款；网关 60s 504 超时且进程重启全丢状态 | “改为异步 `202` + PG 检查点状态机（乐观锁 `version`）+ SSE 进度订阅；写工具幂等键改为确定性 `fmt.Sprintf(\"%s:step-%d:%s\", run.ID, stepNo, tool)`。” |
 | **47** | Agent 超时分支写 `store.UpdateRunStatus(runCtx, run)` | `runCtx` 已取消，数据库拒绝更新导致任务永远僵尸卡在 `RUNNING` 态 | “终态落盘改用 `context.WithTimeout(context.Background(), 3*time.Second)` 独立上下文。” |
 | **48** | PR 里为了“让测试通过”，AI 悄悄删掉了 `-race`/超时断言或在并发测试塞 `time.Sleep` | 掩盖真实并发缺陷与性能退化，留下线上定时炸弹 | “恢复全部边界断言与 `-race` 门禁，改用 Channel/确定性时钟替代 `time.Sleep`，并运行自动化 AST/lint 检查。” |
+
+---
+
+## 第十三部分：三大项目架构与 ADR 决策索引（全仓速查）
+
+> 当你在架构评审或面试中被问到“**为什么选 A 不选 B？如果业务量涨 10 倍怎么演进？**”，直接翻阅以下已落地的实战架构文档与 ADR（Architecture Decision Record）：
+
+| 项目 | 架构演进与压测文档 | 核心 ADR 决策记录 |
+| :--- | :--- | :--- |
+| **项目一 `01-gopulse`**<br/>高并发 HTTP 压测与巡检引擎 | [architecture.md](../../projects/01-gopulse/docs/architecture.md) | [ADR-001：HTTP Transport 与连接池调优](../../projects/01-gopulse/docs/adr/001-transport-and-pool-tuning.md) |
+| **项目二 `02-flashflow`**<br/>秒杀与订单系统（V1 → V2） | [V1 单体架构](../../projects/02-flashflow/docs/v1-architecture.md) · [V1 压测崩溃诊断报告](../../projects/02-flashflow/docs/v1-loadtest-postmortem.md) · [V2 分布式架构](../../projects/02-flashflow/docs/v2-architecture.md) · [V1 vs V2 同硬件压测对比](../../projects/02-flashflow/docs/v1-vs-v2-benchmark.md) | [ADR-001：为何先单体后拆分](../../projects/02-flashflow/docs/adr/001-modular-monolith-first.md)<br/>[ADR-002：为何秒杀核心选 `pgx+sqlc`](../../projects/02-flashflow/docs/adr/002-pgx-sqlc-over-orm.md)<br/>[ADR-003：为何落地 Transactional Outbox](../../projects/02-flashflow/docs/adr/003-transactional-outbox.md)<br/>[ADR-004：为何用 gRPC 拆分库存服务](../../projects/02-flashflow/docs/adr/004-grpc-inventory-split.md) |
+| **项目三 `03-aethergate`**<br/>AI 网关 + RAG + Agent 后端 | [architecture.md](../../projects/03-aethergate/docs/architecture.md) | [ADR-001：`GORM` vs `sqlc` 实战复盘](../../projects/03-aethergate/docs/adr/001-gorm-vs-sqlc-retrospective.md)<br/>[ADR-002：Redis 轻量作业队列 vs Redpanda](../../projects/03-aethergate/docs/adr/002-redis-task-queue-vs-redpanda.md)<br/>[ADR-003：`pgvector` 混合 RAG 选型](../../projects/03-aethergate/docs/adr/003-pgvector-hybrid-rag.md) |
+
+---
+
+## 下一站：进入高仿真实战演练
+
+掌握术语和红线只是“纸上练兵”，下一步请进入：
+- **[01 — 7 大高仿真线上故障排查实验室](./01-troubleshooting-labs.md)**（含 [01a — 百万级大表慢接口深度解剖](./01a-million-row-slow-api-deep-dive.md) 与全套可运行 Go 复现实验）
+- `02-ai-generated-go-code-reviews.md`（将在 `M3-T5b` 解锁：12 道高仿真 AI 生成 Go 代码抓虫审计题）
+- `03-senior-architect-self-assessment.md`（将在 `M3-T5b` 解锁：架构师系统设计综合自测题库）
