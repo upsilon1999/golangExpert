@@ -87,9 +87,11 @@ flowchart LR
     M0["M0: 治理与设计基座<br/>AGENTS + Design + Specs"] --> M1["M1: 语言与并发内核<br/>Stage 0-1 + GoPulse"]
     M1 --> M2["M2: 后端与分布式演进<br/>Infra + Stage 2-3 + FlashFlow V1/V2"]
     M2 --> M3["M3: AI 架构师闭环<br/>Stage 4 + AetherGate + 综合题库"]
+    M3 --> M4["M4: V1.0 发版收口<br/>入口地图 + CI 回归 + Grafana + 端到端彩排"]
 ```
 
-- **M0（当前）**：只落治理规范、详细设计文档、交付 Specs 与模板，确保全局边界清晰、零歧义。
-- **M1**：交付 Stage 0、Stage 1（含 Mini-Labs 与 `pprof` 排障实验）及项目一 `01-gopulse`。
-- **M2**：交付 `infra/` 本机 Docker Compose 底座、Stage 2、Stage 3 及项目二 `02-flashflow`（V1 单体 → 压测报告 → V2 分布式演进）。
-- **M3**：交付 Stage 4、项目三 `03-aethergate`（LLM Gateway + RAG + Agent 后端 + 内置 Mock LLM）及 `99-labs-and-reviews/` 综合排障与 AI 代码审计题库。
+- **M0（已完成）**：落地治理规范、详细设计文档、交付 Specs 与标准模板，确保全局边界清晰、零歧义。
+- **M1（已完成）**：交付 Stage 0、Stage 1（含 5 个 Mini-Labs 与 `pprof` 排障实验）及项目一 `01-gopulse`。
+- **M2（已完成）**：交付 `infra/` 本机 Docker Compose 底座、Stage 2、Stage 3（含 7 个后端/分布式 Labs）及项目二 `02-flashflow`（V1 单体 → 压测报告 → V2 分布式演进）。
+- **M3（已完成）**：交付 Stage 4（含 3 个 AI 架构 Labs）、项目三 `03-aethergate`（LLM Gateway + RAG + Agent 后端 + 内置 Mock LLM）及 `docs/99-labs-and-reviews/` 术语红线手册、7 大排障实验室、12 道 AI 代码审计题与架构师综合自测题库。
+- **M4（V1.0 正式发版收口，详见 `specs/04-v1-release-polish-spec.md` 与 `PROGRESS.md`）**：完成根入口学习地图重构与全局 `.gitignore`、全仓 21 个 Go 模块一键回归脚本与 GitHub Actions CI 门禁、项目三 `AetherGate` Grafana 预置面板及 V1.0 全栈真机端到端彩排手册。

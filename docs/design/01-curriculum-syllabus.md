@@ -56,7 +56,8 @@
 | `03a-postgresql-basics-and-pgx-sqlc.md` | PostgreSQL 零基础工程起步：`database/sql` 与 `pgxpool` 连接池调优、Schema 迁移（`golang-migrate`）、**`pgx/v5 + sqlc` 编译期 SQL 校验实战** | 对比 Prisma/TypeORM 自动魔法 vs `sqlc` 显式 SQL 强类型代码生成 | 在本机 Docker PostgreSQL 完成建表迁移并跑通 `sqlc` CRUD 代码生成 |
 | `03b-postgresql-transactions-mvcc-and-locks.md` | PostgreSQL 核心原理：事务 ACID、**MVCC 多版本快照图解**、事务隔离级别（Read Committed vs Repeatable Read）、行锁 `SELECT ... FOR UPDATE`、乐观锁与死锁成因排查 | 补齐零数据库底层基础，用生活化快照类比讲透“为什么读不阻塞写、为什么并发扣款会超卖” | **`lab02-pg-lock-and-sqlc`**：复现并发扣款超卖与死锁，并用行锁/乐观锁彻底修复 |
 | `03c-postgresql-indexing-and-slow-query-tuning.md` | **百万级大表慢查询优化专项**：零基础 B-Tree 索引结构、联合索引最左前缀、回表与覆盖索引 `INCLUDE`、索引失效常见写法、`EXPLAIN (ANALYZE, BUFFERS)` 逐行解读、**深分页 `OFFSET` 陷阱 → 游标分页（Keyset Pagination）**、大表 `COUNT(*)`、大结果集流式防 OOM、`pg_stat_statements` 查 Top 慢 SQL | 零执行计划基础也能看懂 `Seq Scan` vs `Index Only Scan` 与 `Buffers` 耗时来源 | **`lab03-pg-million-rows-and-redis`**：灌入百万级测试数据，将深分页与慢查询从秒级优化到毫秒级 |
-| `04-redis-caching-and-auth-security.md` | Redis 核心数据结构与单线程模型、Cache-Aside 旁路缓存模式、**缓存穿透/击穿/雪崩**成因与防御、JWT（Access + Refresh Token）与 RBAC 权限中间件、常见 Web 安全（SQL 注入、CORS、限流防刷） | 对比前端仅存 Token 到完整掌握后端鉴权、吊销与缓存一致性权衡 | 用 Redis + `go-redis/v9` 实现带防穿透与安全鉴权的完整缓存层 |
+| `04a-redis-internals-and-caching-patterns.md` | Redis 核心数据结构与单线程事件循环、Cache-Aside 旁路缓存模式、**缓存穿透/击穿/雪崩**成因与防御、双写一致性权衡与 `go-redis/v9` 生产实践 | 对比浏览器/前端内存缓存到分布式服务端共享缓存，理解为何不能用本地 Map 替代 Redis | **`lab03-pg-million-rows-and-redis`**：用 Redis + `go-redis/v9` 实现防穿透/防击穿缓存层并验证命中率 |
+| `04b-jwt-rbac-and-web-security.md` | JWT（Access + Refresh Token 双令牌）与吊销策略、RBAC 权限中间件、密码哈希（`bcrypt`/`argon2`）、常见 Web 安全（SQL 注入、CORS、限流防刷、请求体上限） | 对比前端仅存 Token 到完整掌握后端鉴权签发、签名校验、刷新轮换与安全边界 | 实现带 JWT 鉴权、RBAC 角色拦截与防注入/限流保护的 Gin 中间件链 |
 
 > **Stage 2 阶段实战**：完成项目二 `projects/02-flashflow/v1-monolith`（模块化单体），并用 `GoPulse` 进行高并发压测，输出《V1 压测崩溃与瓶颈诊断报告》（亲眼见证超卖、连接池耗尽与 RT 飙升）。
 
@@ -94,7 +95,7 @@
 
 ## 专项实战、术语红线速查与自测题库（`docs/99-labs-and-reviews/`）
 
-- `00-glossary-and-ai-guardrails.md`：**《全阶段架构词汇表 & 可直接喂给 AI 的红线约束速查手册》**（随 Stage 1 / Stage 2 / Stage 3 / Stage 4 逐阶段增量追加，沉淀每阶段解锁的核心架构术语、边界口诀及可直接复制给 AI 的 Prompt 红线条款）。
-- `01-troubleshooting-labs.md`：7 个高仿真线上故障排查实验室（Goroutine 泄漏、连接池枯竭、**百万级大表慢接口专项诊断：深分页/缺失覆盖索引/N+1/`pg_stat_statements` 调优**、慢 SQL 死锁、缓存雪崩、MQ 堆积与重复消费、SSE 断连泄漏），附完整 10 分钟排障 SOP 与工具命令。
-- `02-ai-generated-go-code-reviews.md`：12 道**“AI 代码审计题”**——每道给出一段“看似干净且能通过基础测试，但上线必炸”的 AI 风格 Go 代码，训练学员精准定位并发、内存、事务、大表查询、安全缺陷。
-- `03-senior-architect-self-assessment.md`：从 Go 语言内核到分布式、慢接口系统优化、AI 架构的系统设计综合题库与架构师评分维度（含参考设计权衡思路）。
+- `00-glossary-and-ai-guardrails.md`：**《全阶段架构词汇表 & 可直接喂给 AI 的红线约束速查手册》**（覆盖 Stage 1 ~ Stage 4 全阶段核心架构术语、边界口诀及可直接复制给 AI 的 Prompt 红线条款）。
+- `01-troubleshooting-labs.md` + `01a-million-row-slow-api-deep-dive.md`：7 个高仿真线上故障排查实验室（Goroutine 泄漏、连接池枯竭、**百万级大表慢接口专项诊断：深分页/缺失覆盖索引/N+1/`pg_stat_statements` 调优**、慢 SQL 死锁、缓存雪崩、MQ 堆积与重复消费、SSE 断连泄漏），配套可运行验证套件 `labs/troubleshooting-suite/` 与 10 分钟排障 SOP。
+- `02-ai-generated-go-code-reviews.md` + `02b-ai-code-reviews-security-distributed-ai.md`：12 道**“AI 代码审计题”**（分上/下两篇精解，配套零外部依赖可运行套件 `labs/ai-code-review-suite/`）——每道给出一段“看似干净且能通过基础测试，但上线必炸”的 AI 风格 Go 代码，训练学员精准定位并发、内存、事务、大表查询、安全与 AI 网关缺陷。
+- `03-senior-architect-self-assessment.md`：从 Go 语言内核到分布式、慢接口系统优化、AI 架构的系统设计综合题库与 L1–L4 能力评分维度（含参考设计权衡思路）。

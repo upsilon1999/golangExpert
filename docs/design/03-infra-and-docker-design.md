@@ -61,18 +61,21 @@
 
 ---
 
-## 4. `infra/` 目录规划与初始化约定（将在 M2-T1 落地）
+## 4. `infra/` 目录结构与初始化约定（已在 M2-T1 落地）
 
 ```text
 infra/
 ├── docker-compose.yml              # 统一分层编排文件（支持 core/mq/observability/all）
 ├── .env.example                    # 本地密码、端口等默认配置（安全边界说明）
+├── .gitignore                      # 防止本地 .env 密钥配置提交入库
 ├── README.md                       # Windows PowerShell 启停、健康检查、重置数据操作指南
+├── scripts/
+│   └── verify-infra.ps1            # Windows PowerShell 一键基础设施健康与扩展验收脚本
 ├── postgres/
 │   └── init/
 │       └── 01-init-databases.sql   # 容器首次启动自动建库（flashflow、aethergate）并启用 vector 与 pg_stat_statements 扩展
 ├── prometheus/
-│   └── prometheus.yml              # 抓取 host.docker.internal:8081/8082/8083 指标配置
+│   └── prometheus.yml              # 抓取 host.docker.internal:8080/8081/8082/8083 指标配置
 ├── otel/
 │   └── otel-collector-config.yaml  # OTLP 接收 → 转发至 Jaeger 与 Prometheus
 └── grafana/

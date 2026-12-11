@@ -1,0 +1,181 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-modules:
+    name: Go Vet & Race Tests (All Modules)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          # Use latest stable Go toolchain (>= 1.23, compatible with modules declaring go 1.26.0)
+          go-version: 'stable'
+          cache: true
+          cache-dependency-path: '**/go.sum'
+
+      - name: Run go vet & go test -race across all Go modules
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -t MODULES < <(
+            find . -name 'go.mod' \
+              -not -path './.git/*' \
+              -not -path '*/vendor/*' \
+              -not -path '*/node_modules/*' \
+              -printf '%h\n' | sed 's|^\./||' | sort
+          )
+
+          TOTAL=${#MODULES[@]}
+          if [ "$TOTAL" -eq 0 ]; then
+            echo "::error::No go.mod files found in repository."
+            exit 1
+          fi
+
+          echo "Discovered ${TOTAL} Go modules."
+          PASSED=0
+          FAILED_LIST=()
+
+          {
+            echo "## Go Modules Verification Summary"
+            echo ""
+            echo "| Module | go vet | go test -race | Duration |"
+            echo "| :--- | :---: | :---: | ---: |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          for mod in "${MODULES[@]}"; do
+            start_ts=$(date +%s)
+            echo "================================================================"
+            echo ">>> Checking module: ${mod}"
+
+            vet_status="PASS"
+            test_status="PASS"
+
+            if ! (cd "$mod" && go vet ./...); then
+              vet_status="FAIL"
+              test_status="SKIP"
+              FAILED_LIST+=("${mod} (go vet)")
+            elif ! (cd "$mod" && go test -race -count=1 ./...); then
+              test_status="FAIL"
+              FAILED_LIST+=("${mod} (go test -race)")
+            else
+              PASSED=$((PASSED + 1))
+            fi
+
+            elapsed=$(( $(date +%s) - start_ts ))
+            echo "| \`${mod}\` | ${vet_status} | ${test_status} | ${elapsed}s |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+          echo ""
+          echo "================================================================"
+          echo "Go Verification Result: ${PASSED}/${TOTAL} modules passed."
+          if [ "${#FAILED_LIST[@]}" -gt 0 ]; then
+            echo "::error::Failed Go modules: ${FAILED_LIST[*]}"
+            exit 1
+          fi
+
+  markdown-links:
+    name: Markdown Relative Link Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Scan all Markdown relative links
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+          from pathlib import Path
+          from urllib.parse import unquote
+
+          repo_root = Path.cwd().resolve()
+          ignored_dirs = {'.git', 'vendor', 'node_modules', '.idea', '.vscode'}
+          link_re = re.compile(r'!?\[[^\]]*\]\(([^)]+)\)')
+          inline_code_re = re.compile(r'``(?:[^`]|`(?!`))*``|`[^`]*`')
+          fence_open_re = re.compile(r'^\s*(`{3,}|~{3,})')
+          scheme_re = re.compile(r'^(https?|mailto|tel|data|javascript|file|conversation):', re.IGNORECASE)
+          placeholder_re = re.compile(r'(^|/)path/to(/|$)')
+
+          md_files = []
+          for dirpath, dirnames, filenames in os.walk(repo_root):
+              dirnames[:] = sorted(d for d in dirnames if d not in ignored_dirs)
+              for fn in sorted(filenames):
+                  if fn.endswith('.md'):
+                      md_files.append(Path(dirpath) / fn)
+
+          total_links = 0
+          broken = []
+
+          for md_file in md_files:
+              rel_file = md_file.relative_to(repo_root).as_posix()
+              in_fence = False
+              fence_char = ''
+              fence_len = 0
+
+              with md_file.open('r', encoding='utf-8') as f:
+                  for line_no, raw_line in enumerate(f, start=1):
+                      line = raw_line.rstrip('\r\n')
+                      if not in_fence:
+                          m_open = fence_open_re.match(line)
+                          if m_open:
+                              marker = m_open.group(1)
+                              in_fence = True
+                              fence_char = marker[0]
+                              fence_len = len(marker)
+                              continue
+                      else:
+                          trimmed = line.strip()
+                          if len(trimmed) >= fence_len and set(trimmed) == {fence_char}:
+                              in_fence = False
+                              fence_char = ''
+                              fence_len = 0
+                          continue
+
+                      sanitized = inline_code_re.sub('', line)
+                      for m in link_re.finditer(sanitized):
+                          raw_target = m.group(1).strip()
+                          if not raw_target:
+                              continue
+                          if raw_target.startswith('<') and raw_target.endswith('>'):
+                              target = raw_target[1:-1].strip()
+                          else:
+                              target = raw_target.split()[0].strip()
+
+                          if not target or target.startswith('#'):
+                              continue
+                          if scheme_re.match(target):
+                              continue
+                          if '<' in target or '>' in target or placeholder_re.search(target):
+                              continue
+
+                          clean = target.split('#', 1)[0].split('?', 1)[0]
+                          if not clean:
+                              continue
+
+                          decoded = unquote(clean)
+                          total_links += 1
+                          resolved = (md_file.parent / decoded).resolve()
+                          if not resolved.exists():
+                              broken.append((rel_file, line_no, target))
+
+          print(f'Scanned {len(md_files)} Markdown files, verified {total_links} relative links, {len(broken)} broken.')
+          if broken:
+              for rel_file, line_no, target in broken:
+                  print(f'::error file={rel_file},line={line_no}::Broken relative link: {target}')
+              sys.exit(1)
+          PY

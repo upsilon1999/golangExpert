@@ -71,7 +71,7 @@ flowchart LR
 1. **写文档时**：严格套用 `specs/00-self-study-doc-spec.md` 与 `specs/templates/` 模板。禁止写提纲式、干瘪的清单文，禁止用三五句话一带而过核心机制；必须有来龙去脉、完整推导、逐行解释的可运行 Demo 和排坑指南。
 2. **写代码与 Demo 时**：
    - 遵循 Go 惯用法（Idiomatic Go）：显式错误处理、Context 首参传递、优雅资源释放、避免包循环依赖。
-   - 所有 Demo、Mini-Lab 与项目代码必须具备完整可运行验证：执行 `go vet ./...`、`go test -race ./...`，并在涉及 Docker 中间件时实际启动验证核心路径（Windows 环境下注意路径与 PowerShell 兼容）。
+   - 所有 Demo、Mini-Lab 与项目代码必须具备完整可运行验证：执行 `go vet ./...`、`go test -race ./...`（可直接使用根目录一键脚本 `.\scripts\verify-all.ps1 -Filter <模块关键字>` 做定向回归，或在里程碑收口/文档改动后运行 `.\scripts\verify-all.ps1` 执行全仓 21 个 Go 模块 + 全仓 Markdown 相对链接断链扫描；无 GCC/CGO 环境可附加 `-SkipRace`），并在涉及 Docker 中间件时实际启动验证核心路径（Windows 环境下注意路径与 PowerShell 兼容）。
    - 严禁留有“TODO 占位核心逻辑”或无法编译的代码片段。
 
 ### 阶段三：初学者严格自检与迭代优化闭环（交付前硬门槛）
@@ -99,9 +99,12 @@ flowchart LR
 
 ```text
 golangExpert/
+├── .github/workflows/ci.yml      # GitHub Actions 质量门禁（全仓 Go 模块 vet/race 测试 + Markdown 断链检查）
 ├── AGENTS.md                     # 本文件：AI/人工协作总纲与三阶段自检铁律
 ├── README.md                     # 学员总入口：学习地图、环境准备、使用指南
 ├── PROGRESS.md                   # 迭代交付总进度看板（每个小任务完成后必须更新）
+├── scripts/
+│   └── verify-all.ps1            # Windows PowerShell 5.1+ 全仓 21 模块与 Markdown 断链一键回归脚本
 ├── docs/
 │   ├── design/                   # 总体架构设计文档（M0 阶段交付，全局单一真相源）
 │   ├── 00-onboarding/            # Stage 0：环境搭建、Go 工具链、TS/Python→Go 速通
@@ -115,6 +118,7 @@ golangExpert/
 │   ├── 01-stage-0-1-spec.md      # M1 交付规格：Stage 0 + Stage 1 + 项目一 GoPulse
 │   ├── 02-stage-2-3-spec.md      # M2 交付规格：Stage 2 + Stage 3 + 项目二 FlashFlow
 │   ├── 03-stage-4-spec.md        # M3 交付规格：Stage 4 + 项目三 AetherGate + 综合题库
+│   ├── 04-v1-release-polish-spec.md # M4 交付规格：V1.0 正式发版收口、全仓自动化回归与端到端彩排
 │   └── templates/                # 标准模板（知识文档、ADR、实验手册、任务自检单）
 ├── infra/                        # 本机 Docker Compose 编排与中间件配置（Prometheus/Grafana/SQL 初始化等）
 └── projects/
